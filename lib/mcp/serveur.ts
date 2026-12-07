@@ -19,6 +19,8 @@ import { createInterventionAction, listInterventions } from "@/lib/actions/inter
 import { addPaiementAction, getFacturePaiements } from "@/lib/actions/paiements";
 import { listProduits } from "@/lib/actions/produits";
 import { getFacturesEnRetard } from "@/lib/actions/relances";
+import { creerReleveAction, donneesReleve } from "@/lib/actions/releve";
+import { regrouperParMois } from "@/lib/releve";
 import { createTacheAction, getTaches, getTachesDuJour, setTacheFaitAction } from "@/lib/actions/taches";
 import { aujourdhuiParis } from "@/lib/dates";
 import { ajouterJoursYmd, numeroCorrespond, plageDates, resoudreUnique, texteJson } from "@/lib/mcp/aide";
@@ -137,6 +139,7 @@ export function creerServeurMcp(): McpServer {
             nb_interventions_a_facturer: fil.nbAFacturer,
             devis_a_facturer: fil.devisAFacturer.map((d) => ({ numero: d.numero, client: d.client_nom, total_ht: d.total_ht })),
             devis_a_relancer: fil.devisARelancer.map((d) => ({ numero: d.numero, client: d.client_nom, total_ht: d.total_ht, jours_sans_reponse: d.joursSansReponse })),
+            releves_a_preparer: fil.releves.map((r) => ({ donneur_ordre: r.donneur_nom, nb_interventions: r.nb, depuis: r.depuis })),
             factures_en_retard: retards.factures.map((f) => ({ numero: f.numero, client: f.client_nom, total_ht: f.total_ht, jours_retard: f.joursRetard, echeance: f.date_echeance })),
           }),
         );
@@ -373,6 +376,59 @@ export function creerServeurMcp(): McpServer {
         if (!r.ok) return erreur(r.erreur);
         const res = await convertirDevisEnFactureAction(r.valeur.id);
         return res.ok ? texte(`Facture ${res.data.numero} créée depuis le devis ${r.valeur.numero} (id ${res.data.factureId}).`) : erreur(res.error);
+      }),
+  );
+
+  server.registerTool(
+    "releve_en_attente",
+    {
+      title: "Relevé donneur d'ordre : interventions en attente",
+      description: "Interventions faites pour un donneur d'ordre (ex. Air Eco Clim) pas encore facturées, groupées par mois, avec le libellé prévu pour chaque ligne du relevé.",
+      inputSchema: { donneur_ordre: z.string().optional().describe("Nom (partiel) du donneur d'ordre ; défaut : le premier") },
+    },
+    async ({ donneur_ordre }) =>
+      proteger(async () => {
+        let id: string | null = null;
+        if (donneur_ordre) {
+          const r = await trouverClient(donneur_ordre);
+          if (!r.ok) return erreur(r.erreur);
+          id = r.valeur.id;
+        }
+        const d = await donneesReleve(id);
+        if (!d.donneur) return texte("Aucun donneur d'ordre déclaré (fiche client → « Donneur d'ordre »).");
+        return texte(
+          texteJson({
+            donneur_ordre: d.donneur,
+            autres_donneurs: d.donneurs.filter((x) => x.id !== d.donneur!.id).map((x) => x.nom),
+            interventions_sans_client_non_rattachees: d.sansClient,
+            mois: regrouperParMois(d.lignes).map((g) => ({ mois: g.mois, nb: g.items.length, interventions: g.items.map((l) => ({ id: l.id, date: l.date_intervention, libelle: l.designation })) })),
+          }),
+        );
+      }),
+  );
+
+  server.registerTool(
+    "creer_releve",
+    {
+      title: "Créer la facture de relevé d'un donneur d'ordre",
+      description: "Crée en brouillon la facture mensuelle du donneur d'ordre : une ligne par intervention en attente (toutes, ou celles d'un mois AAAA-MM), au prix HT unitaire indiqué. À relire puis envoyer avec envoyer_facture_par_email.",
+      inputSchema: {
+        donneur_ordre: z.string().describe("Nom (partiel) du donneur d'ordre"),
+        prix_unitaire_ht: z.number().min(0).max(100000),
+        mois: z.string().regex(/^\d{4}-\d{2}$/).optional().describe("AAAA-MM ; défaut : toutes les interventions en attente"),
+        echeance_jours: z.number().int().min(0).max(120).default(30),
+      },
+    },
+    async ({ donneur_ordre, prix_unitaire_ht, mois, echeance_jours }) =>
+      proteger(async () => {
+        const r = await trouverClient(donneur_ordre);
+        if (!r.ok) return erreur(r.erreur);
+        const d = await donneesReleve(r.valeur.id);
+        if (!d.donneur || d.donneur.id !== r.valeur.id) return erreur(`${r.valeur.nom} n'est pas déclaré donneur d'ordre.`);
+        const lignes = d.lignes.filter((l) => !mois || l.date_intervention.startsWith(mois));
+        if (lignes.length === 0) return erreur("Aucune intervention en attente pour ce relevé.");
+        const res = await creerReleveAction({ donneurId: d.donneur.id, echeanceJours: echeance_jours, lignes: lignes.map((l) => ({ interventionId: l.id, designation: l.designation, prix_unitaire_ht })) });
+        return res.ok ? texte(`Facture ${res.data.numero} créée en brouillon : ${res.data.nb} intervention(s) × ${prix_unitaire_ht} € HT (id ${res.data.factureId}).`) : erreur(res.error);
       }),
   );
 

@@ -62,7 +62,7 @@ export async function listFichesGaz(): Promise<FicheGazResume[]> {
   const { data } = await supabase
     .from("interventions")
     .select(
-      "id, date_intervention, fiche_numero, fluide_frigo_type, fluide_charge_totale_kg, equipement_type, equipement_marque, equipement_repere, natures_cerfa, bon_reserves, signature_demandee_le, client:clients(id, nom, ville)",
+      "id, date_intervention, fiche_numero, fluide_frigo_type, fluide_charge_totale_kg, equipement_type, equipement_marque, equipement_repere, natures_cerfa, bon_reserves, signature_demandee_le, client:clients!client_id(id, nom, ville)",
     )
     .eq("est_fiche_gaz", true)
     .is("supprime_le", null)

@@ -108,7 +108,7 @@ export async function genererBonInterventionAction(
 
   const { data: raw, error: lectureErr } = await supabase
     .from("interventions")
-    .select("*, client:clients(*), facture:factures(numero)")
+    .select("*, client:clients!client_id(*), facture:factures(numero)")
     .eq("id", interventionId)
     .maybeSingle();
   if (lectureErr) return { ok: false, error: lectureErr.message };

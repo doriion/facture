@@ -94,7 +94,7 @@ export function ClotureIssue({
       toast.error("Modification refusée", { description: res.error });
       return;
     }
-    toast.success(motif === "rien" ? "Intervention clôturée, rien à facturer" : "Intervention clôturée, facturée par le donneur d'ordre");
+    toast.success(motif === "rien" ? "Intervention clôturée, rien à facturer" : "Intervention mise sur le relevé du donneur d'ordre");
     router.push("/agenda");
   }
 
@@ -122,9 +122,9 @@ export function ClotureIssue({
         <Button size="lg" variant="outline" className="h-auto flex-col items-start gap-0.5 py-3 text-left" onClick={() => sansFacture("donneur_ordre")} disabled={pending !== null}>
           <span className="flex items-center gap-2 text-base">
             {pending === "donneur_ordre" ? <Loader2 className="size-4 animate-spin" /> : <Building2 className="size-4" />}
-            Facturé par le donneur d&apos;ordre
+            Pour le donneur d&apos;ordre
           </span>
-          <span className="text-xs font-normal text-muted-foreground">Tournée, sous-traitance</span>
+          <span className="text-xs font-normal text-muted-foreground">Tournée : part sur le relevé mensuel</span>
         </Button>
         <Button size="lg" variant="outline" className="h-auto flex-col items-start gap-0.5 py-3 text-left" onClick={() => sansFacture("rien")} disabled={pending !== null}>
           <span className="flex items-center gap-2 text-base">

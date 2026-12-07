@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, CalendarPlus, ListTodo, MapPin, Navigation, Phone, Receipt, Search, X } from "lucide-react";
+import { AlertTriangle, Building2, CalendarPlus, ListTodo, MapPin, Navigation, Phone, Receipt, Search, X } from "lucide-react";
 
-import type { AFacturerItem, AgendaEvent } from "@/lib/actions/agenda";
+import type { AFacturerItem, AgendaEvent, ReleveEnAttente } from "@/lib/actions/agenda";
 import type { TacheDuJour } from "@/lib/actions/taches";
 import { contactEvenement, lienItineraireJournee } from "@/lib/agenda-contact";
 import { grouperParJour, heureCourte, libelleJour } from "@/lib/agenda-vues";
@@ -102,6 +102,7 @@ export function VueListe({
   onPlanifier,
   taches = [],
   aFacturer = [],
+  releves = [],
   nbExternalAFacturer = 0,
   onVoirAFacturer,
 }: {
@@ -115,6 +116,8 @@ export function VueListe({
   taches?: TacheDuJour[];
   /** Interventions passées sans facture (tous mois). */
   aFacturer?: AFacturerItem[];
+  /** Interventions des donneurs d'ordre en attente de relevé mensuel. */
+  releves?: ReleveEnAttente[];
   /** RDV iPhone à rattacher à une facture. */
   nbExternalAFacturer?: number;
   /** Ouvre la liste complète « à facturer » (feuille du bas sur téléphone). */
@@ -255,6 +258,34 @@ export function VueListe({
           </ul>
         )}
       </section>
+
+      {/* RELEVÉS — les tournées à facturer au donneur d'ordre, en un bloc. */}
+      {releves.length > 0 && (
+        <section>
+          <h3 className="mb-1.5 flex items-center gap-1.5 text-base font-bold">
+            <Building2 className="size-4" />
+            Relevés à préparer
+          </h3>
+          <ul className="divide-y overflow-hidden rounded-lg border bg-card">
+            {releves.map((r) => (
+              <li key={r.donneur_id} className="flex items-center gap-2 px-3 py-2 text-sm">
+                <div className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{r.donneur_nom}</span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {r.nb} intervention{r.nb > 1 ? "s" : ""} depuis le {formatDateFr(r.depuis)}
+                  </span>
+                </div>
+                <Button asChild size="sm" variant="outline">
+                  <Link href={`/factures/releve?donneur=${r.donneur_id}`}>
+                    <Receipt className="size-3.5" />
+                    Préparer
+                  </Link>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* À FACTURER — l'argent qui attend. */}
       {nbAFacturer > 0 && (

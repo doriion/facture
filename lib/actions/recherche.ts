@@ -56,7 +56,7 @@ export async function rechercheGlobaleAction(
         .limit(LIMITE),
       supabase
         .from("interventions")
-        .select("id, date_intervention, type, description, client:clients(nom)")
+        .select("id, date_intervention, type, description, client:clients!client_id(nom)")
         .is("supprime_le", null)
         .or(
           `description.ilike.${s},equipement_marque.ilike.${s},equipement_modele.ilike.${s},equipement_num_serie.ilike.${s}`,

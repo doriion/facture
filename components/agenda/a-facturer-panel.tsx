@@ -3,12 +3,12 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ChevronDown, ChevronRight, Link2, Loader2, Receipt, XCircle } from "lucide-react";
+import { AlertCircle, Building2, ChevronDown, ChevronRight, Link2, Loader2, Receipt, XCircle } from "lucide-react";
 import { toast } from "sonner";
 
 import { appelerAction } from "@/lib/appel-action";
 
-import type { AFacturerItem } from "@/lib/actions/agenda";
+import type { AFacturerItem, ReleveEnAttente } from "@/lib/actions/agenda";
 import { setInterventionAFacturerAction } from "@/lib/actions/interventions";
 import { LABELS_TYPE_INTERVENTION } from "@/lib/validations/intervention";
 import { formatDateFr } from "@/lib/format";
@@ -29,11 +29,14 @@ export function AFacturerPanel({
   nbExternal,
   onRattacher,
   className,
+  releves = [],
 }: {
   items: AFacturerItem[];
   nbExternal: number;
   onRattacher: () => void;
   className?: string;
+  /** Interventions des donneurs d'ordre en attente de relevé mensuel. */
+  releves?: ReleveEnAttente[];
 }) {
   const router = useRouter();
   const [ouvert, setOuvert] = useState(true);
@@ -44,7 +47,7 @@ export function AFacturerPanel({
   useEffect(() => setRetirees(new Set()), [items]);
   const restantes = items.filter((it) => !retirees.has(it.id));
 
-  if (restantes.length === 0 && nbExternal === 0) return null;
+  if (restantes.length === 0 && nbExternal === 0 && releves.length === 0) return null;
 
   async function rienAFacturer(it: AFacturerItem) {
     setPending(it.id);
@@ -83,6 +86,7 @@ export function AFacturerPanel({
       >
         <AlertCircle className="size-4 shrink-0" />
         <span className="flex-1 font-medium">
+          {restantes.length === 0 && nbExternal === 0 && releves.length > 0 && "Relevés à préparer"}
           {restantes.length > 0 && (
             <>
               {restantes.length} intervention{restantes.length > 1 ? "s" : ""} passée
@@ -101,6 +105,25 @@ export function AFacturerPanel({
 
       {ouvert && (
         <div className="space-y-2 border-t border-amber-200 px-4 py-3 dark:border-amber-800">
+          {releves.length > 0 && (
+            <ul className="space-y-1">
+              {releves.map((r) => (
+                <li key={r.donneur_id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1">
+                  <Building2 className="size-4 shrink-0" />
+                  <span className="min-w-0 flex-1">
+                    <span className="font-medium">{r.donneur_nom}</span>
+                    <span className="opacity-80"> · {r.nb} intervention{r.nb > 1 ? "s" : ""} à mettre sur le relevé (depuis le {formatDateFr(r.depuis)})</span>
+                  </span>
+                  <Button asChild size="sm" variant="outline" className="bg-background">
+                    <Link href={`/factures/releve?donneur=${r.donneur_id}`}>
+                      <Receipt className="size-4" />
+                      Préparer le relevé
+                    </Link>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
           {visibles.length > 0 && (
             <ul className="divide-y divide-amber-200 dark:divide-amber-800">
               {visibles.map((it) => (

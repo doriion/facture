@@ -227,7 +227,7 @@ export async function getAvailableEventsForFacture(args: {
   const { data: interventionsRaw } = await supabase
     .from("interventions")
     .select(
-      "id, date_intervention, date_fin, description, type, facture_id, client:clients(nom)",
+      "id, date_intervention, date_fin, description, type, facture_id, client:clients!client_id(nom)",
     )
     .is("supprime_le", null)
     .gte("date_intervention", from)

@@ -94,7 +94,7 @@ export async function occupationsAgenda(
   const [interv, vis, devis, taches, telephone] = await Promise.all([
     db
       .from("interventions")
-      .select("date_intervention, date_fin, heure_debut, heure_fin, description, type, client:clients(nom)")
+      .select("date_intervention, date_fin, heure_debut, heure_fin, description, type, client:clients!client_id(nom)")
       .eq("user_id", userId)
       .is("supprime_le", null)
       // Un chantier commencé avant la période peut la couvrir : on
@@ -104,7 +104,7 @@ export async function occupationsAgenda(
     saufContratId ? visites.neq("id", saufContratId) : visites,
     db
       .from("devis")
-      .select("numero, date_debut_travaux, duree_estimee_jours, statut, client:clients(nom)")
+      .select("numero, date_debut_travaux, duree_estimee_jours, statut, client:clients!client_id(nom)")
       .eq("user_id", userId)
       .eq("est_modele", false)
       .not("date_debut_travaux", "is", null)

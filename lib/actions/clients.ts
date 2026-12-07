@@ -27,6 +27,35 @@ export async function listClientsLegers(): Promise<Array<{ id: string; nom: stri
   return data ?? [];
 }
 
+/** Sociétés donneuses d'ordre (tournées facturées au mois par relevé). */
+export async function listDonneursOrdre(): Promise<Array<{ id: string; nom: string }>> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("clients").select("id, nom").eq("est_donneur_ordre", true).order("nom");
+  return data ?? [];
+}
+
+/**
+ * Nouveau donneur d'ordre en un geste (nom seul) : société, SIRET à
+ * compléter plus tard sur sa fiche.
+ */
+export async function creerDonneurOrdreAction(nom: string): Promise<ActionResult<{ id: string; nom: string }>> {
+  const propre = nom.trim().slice(0, 150);
+  if (!propre) return { ok: false, error: "Le nom est obligatoire." };
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, error: "Non authentifié." };
+  const { data, error } = await supabase
+    .from("clients")
+    .insert({ user_id: user.id, nom: propre, type: "professionnel", est_donneur_ordre: true, pays: "France" })
+    .select("id, nom")
+    .single();
+  if (error || !data) return { ok: false, error: error?.message ?? "Création impossible." };
+  revalidatePath("/clients");
+  return { ok: true, data };
+}
+
 export async function listClients(params?: { search?: string; type?: string }) {
   const supabase = await createClient();
   let query = supabase
@@ -184,6 +213,7 @@ export async function createClientAction(
       email: v.email || null,
       telephone: v.telephone || null,
       notes: v.notes || null,
+      est_donneur_ordre: v.est_donneur_ordre ?? false,
     })
     .select("id")
     .single();
@@ -228,6 +258,7 @@ export async function updateClientAction(
       email: v.email || null,
       telephone: v.telephone || null,
       notes: v.notes || null,
+      est_donneur_ordre: v.est_donneur_ordre ?? false,
     })
     .eq("id", id);
 

@@ -35,7 +35,7 @@ async function executerRecap({ service, userId, today, dryRun }: ContexteJob): P
   const [rdv, aFacturer, retards, taches, devisAcceptes, devisEnvoyes] = await Promise.all([
     service
       .from("interventions")
-      .select("heure_debut, description, type, client:clients(nom)")
+      .select("heure_debut, description, type, client:clients!client_id(nom)")
       .eq("user_id", userId)
       .is("supprime_le", null)
       .lte("date_intervention", today)

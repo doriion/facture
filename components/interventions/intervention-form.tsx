@@ -87,12 +87,15 @@ export function InterventionForm({
   intervention,
   clientIdParDefaut,
   prefill,
+  donneursOrdre = [],
 }: {
   clients: Client[];
   intervention?: Intervention;
   /** Création depuis une fiche client : client déjà choisi. */
   clientIdParDefaut?: string;
   prefill?: InterventionPrefill;
+  /** Sociétés donneuses d'ordre (relevé mensuel). */
+  donneursOrdre?: Array<{ id: string; nom: string }>;
 }) {
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
@@ -141,6 +144,7 @@ export function InterventionForm({
       facture_id: intervention?.facture_id ?? null,
       notes: intervention?.notes ?? "",
       a_facturer: intervention?.a_facturer ?? true,
+      donneur_ordre_id: intervention?.donneur_ordre_id ?? "",
     },
   });
 
@@ -363,6 +367,27 @@ export function InterventionForm({
               {...register("description")}
             />
           </div>
+          {donneursOrdre.length > 0 && (
+            <div className="space-y-1.5 md:col-span-2">
+              <Label htmlFor="donneur_ordre_id">Pour qui ?</Label>
+              <Select
+                value={watch("donneur_ordre_id") || "aucun"}
+                onValueChange={(v) => setValue("donneur_ordre_id", v === "aucun" ? "" : v, { shouldDirty: true })}
+              >
+                <SelectTrigger id="donneur_ordre_id">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="aucun">Mon client (facturé directement)</SelectItem>
+                  {donneursOrdre.map((d) => (
+                    <SelectItem key={d.id} value={d.id}>
+                      {d.nom} (facturé au mois, sur le relevé)
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           <div className="md:col-span-2">
             <label className="flex cursor-pointer items-center gap-2 text-sm">
               <input

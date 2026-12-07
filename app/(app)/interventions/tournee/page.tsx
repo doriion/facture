@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 
 import { aujourdhuiParis } from "@/lib/dates";
+import { listDonneursOrdre } from "@/lib/actions/clients";
 import { SaisieTournee } from "@/components/tournee/saisie-tournee";
 import { Button } from "@/components/ui/button";
 
@@ -13,7 +14,8 @@ export const metadata = { title: "Saisir une tournée — NG Gestion" };
  * découpe dates, heures, noms, adresses et téléphones, vous vérifiez,
  * puis clients et rendez-vous sont créés d'un coup.
  */
-export default function TourneePage() {
+export default async function TourneePage() {
+  const donneursOrdre = await listDonneursOrdre();
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <div>
@@ -28,7 +30,7 @@ export default function TourneePage() {
           Collez la liste reçue (une date en titre, puis un rendez-vous par ligne ou par bloc : nom, adresse, téléphone, heure) ou photographiez le planning. Vous vérifiez, puis tout se crée d&apos;un coup : clients et rendez-vous.
         </p>
       </div>
-      <SaisieTournee dateParDefaut={aujourdhuiParis()} />
+      <SaisieTournee dateParDefaut={aujourdhuiParis()} donneursOrdre={donneursOrdre} />
     </div>
   );
 }

@@ -26,6 +26,8 @@ const tourneeSchema = z.object({
   dureeMinutes: z.number().int().min(15).max(600),
   creerClients: z.boolean(),
   aFacturer: z.boolean(),
+  /** Société pour qui la tournée est faite (facturée au mois par relevé), null = mes propres clients. */
+  donneurOrdreId: z.string().uuid().nullable().optional(),
 });
 
 export type TourneeInput = z.input<typeof tourneeSchema>;
@@ -85,6 +87,7 @@ export async function creerTourneeAction(input: TourneeInput): Promise<ActionRes
       type: v.type,
       description: r.texte.slice(0, 2000),
       a_facturer: v.aFacturer,
+      donneur_ordre_id: v.donneurOrdreId ?? null,
     });
     if (error) echecs.push(`${r.nom} (${r.date}) : ${error.message}`);
     else crees += 1;

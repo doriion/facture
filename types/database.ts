@@ -24,6 +24,7 @@ export type Database = {
           code_postal: string | null;
           created_at: string;
           email: string | null;
+          est_donneur_ordre: boolean;
           id: string;
           nom: string;
           notes: string | null;
@@ -42,6 +43,7 @@ export type Database = {
           code_postal?: string | null;
           created_at?: string;
           email?: string | null;
+          est_donneur_ordre?: boolean;
           id?: string;
           nom: string;
           notes?: string | null;
@@ -60,6 +62,7 @@ export type Database = {
           code_postal?: string | null;
           created_at?: string;
           email?: string | null;
+          est_donneur_ordre?: boolean;
           id?: string;
           nom?: string;
           notes?: string | null;
@@ -1391,6 +1394,7 @@ export type Database = {
           etancheite_fuite: boolean | null;
           etancheite_fuite_localisation: string | null;
           facture_id: string | null;
+          donneur_ordre_id: string | null;
           fluide_charge_totale_kg: number | null;
           fluide_frigo_kg_ajoute: number | null;
           fluide_frigo_kg_recupere: number | null;
@@ -1443,6 +1447,7 @@ export type Database = {
           etancheite_fuite?: boolean | null;
           etancheite_fuite_localisation?: string | null;
           facture_id?: string | null;
+          donneur_ordre_id?: string | null;
           fluide_charge_totale_kg?: number | null;
           fluide_frigo_kg_ajoute?: number | null;
           fluide_frigo_kg_recupere?: number | null;
@@ -1495,6 +1500,7 @@ export type Database = {
           etancheite_fuite?: boolean | null;
           etancheite_fuite_localisation?: string | null;
           facture_id?: string | null;
+          donneur_ordre_id?: string | null;
           fluide_charge_totale_kg?: number | null;
           fluide_frigo_kg_ajoute?: number | null;
           fluide_frigo_kg_recupere?: number | null;

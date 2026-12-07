@@ -63,7 +63,7 @@ export async function GET(request: Request) {
     const { data: rows } = await service
       .from("interventions")
       .select(
-        "id, date_intervention, heure_debut, heure_fin, description, type, rappel_push_envoye_le, client:clients(nom, adresse_ligne1, adresse_ligne2, code_postal, ville)",
+        "id, date_intervention, heure_debut, heure_fin, description, type, rappel_push_envoye_le, client:clients!client_id(nom, adresse_ligne1, adresse_ligne2, code_postal, ville)",
       )
       .eq("user_id", userId)
       .is("rappel_push_envoye_le", null)

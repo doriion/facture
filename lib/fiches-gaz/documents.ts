@@ -46,7 +46,7 @@ async function dataUri(db: Db, bucket: string, path: string, mime: string): Prom
 export async function chargerFiche(db: Db, interventionId: string): Promise<FicheChargee | null> {
   const { data: raw } = await db
     .from("interventions")
-    .select("*, client:clients(*), facture:factures(numero)")
+    .select("*, client:clients!client_id(*), facture:factures(numero)")
     .eq("id", interventionId)
     .maybeSingle();
   if (!raw) return null;

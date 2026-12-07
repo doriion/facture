@@ -23,7 +23,7 @@ type ActionResult<T = void> = { ok: true; data: T } | { ok: false; error: string
  */
 export async function propositionsClotureAction(interventionId: string): Promise<ActionResult<{ propositions: PropositionFacturation[]; clientEmail: string | null; emailConfigure: boolean }>> {
   const supabase = await createClient();
-  const { data: it } = await supabase.from("interventions").select("*, client:clients(id, email)").eq("id", interventionId).maybeSingle();
+  const { data: it } = await supabase.from("interventions").select("*, client:clients!client_id(id, email)").eq("id", interventionId).maybeSingle();
   if (!it) return { ok: false, error: "Intervention introuvable." };
   type Row = typeof it & { client: { id: string; email: string | null } | null };
   const { client, ...intervention } = it as Row;
@@ -133,6 +133,21 @@ export async function clotureSansFactureAction(interventionId: string, motif: "r
   const { data: it } = await supabase.from("interventions").select("id, notes, facture_id").eq("id", interventionId).maybeSingle();
   if (!it) return { ok: false, error: "Intervention introuvable." };
   if (it.facture_id) return { ok: false, error: "Cette intervention est déjà facturée." };
+  if (motif === "donneur_ordre") {
+    // Un seul donneur d'ordre connu : l'intervention lui est rattachée et
+    // partira sur son relevé mensuel. Plusieurs (ou aucun) : on garde
+    // l'ancien comportement, sortie de la liste avec une mention.
+    const { data: donneurs } = await supabase.from("clients").select("id").eq("est_donneur_ordre", true).limit(2);
+    if (donneurs && donneurs.length === 1) {
+      const { error } = await supabase.from("interventions").update({ donneur_ordre_id: donneurs[0]!.id, a_facturer: true }).eq("id", interventionId);
+      if (error) return { ok: false, error: error.message };
+      revalidatePath("/agenda");
+      revalidatePath("/dashboard");
+      revalidatePath("/factures/releve");
+      revalidatePath(`/interventions/${interventionId}`);
+      return { ok: true, data: undefined };
+    }
+  }
   const mention = motif === "donneur_ordre" ? "Facturé par le donneur d'ordre." : null;
   const notes = mention && !(it.notes ?? "").includes(mention) ? [it.notes?.trim(), mention].filter(Boolean).join("\n") : it.notes;
   const { error } = await supabase.from("interventions").update({ a_facturer: false, notes }).eq("id", interventionId);

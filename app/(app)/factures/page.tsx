@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Building2, Plus } from "lucide-react";
 
 import { listFactures } from "@/lib/actions/factures";
 import { getFacturesEnRetard } from "@/lib/actions/relances";
@@ -43,12 +43,20 @@ export default async function FacturesPage(
           <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Factures</h1>
         </div>
         {/* Desktop : CTA en haut à droite. Mobile : barre fixe en bas. */}
-        <Button asChild className="max-md:hidden">
-          <Link href="/factures/nouvelle">
-            <Plus className="size-4" />
-            Nouvelle facture
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link href="/factures/releve">
+              <Building2 className="size-4" />
+              Relevé donneur d&apos;ordre
+            </Link>
+          </Button>
+          <Button asChild className="max-md:hidden">
+            <Link href="/factures/nouvelle">
+              <Plus className="size-4" />
+              Nouvelle facture
+            </Link>
+          </Button>
+        </div>
       </div>
 
       <RelancesSection factures={enRetard.factures} />
