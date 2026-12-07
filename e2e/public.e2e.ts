@@ -80,6 +80,15 @@ describe("accès sans session", () => {
     const backup = await reponse("/api/exports/backup");
     expect(backup.status).toBe(401);
   });
+
+  it("le connecteur Claude refuse sans jeton valable (jamais de redirection)", async () => {
+    // Sans clé service ni MCP_TOKEN (cas du CI) : 503 « non configuré » ;
+    // configuré : 401 sur un mauvais jeton. Jamais 200, jamais /login.
+    const sansJeton = await reponse("/api/mcp");
+    expect([401, 503]).toContain(sansJeton.status);
+    const mauvais = await reponse("/api/mcp/jeton-invente");
+    expect([401, 503]).toContain(mauvais.status);
+  });
 });
 
 describe("pages publiques", () => {
