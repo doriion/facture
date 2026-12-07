@@ -64,6 +64,31 @@ export function lienSms(tel: string): string {
 }
 
 /**
+ * Messages avec le texte déjà écrit. La forme `?&body=` est celle que
+ * iPhone et Android comprennent tous les deux.
+ */
+export function lienSmsAvecTexte(tel: string, texte: string): string {
+  return `sms:${telephoneNormalise(tel)}?&body=${encodeURIComponent(texte)}`;
+}
+
+export type ModeleSms = { libelle: string; texte: string };
+
+/**
+ * SMS du quotidien, prêts à partir : arrivée, retard, confirmation du
+ * rendez-vous (avec sa date et son heure quand on les connaît).
+ */
+export function modelesSms(ctx: { signature?: string | null; dateTexte?: string | null; heure?: string | null } = {}): ModeleSms[] {
+  const fin = ctx.signature?.trim() ? ` ${ctx.signature.trim()}` : "";
+  const quand = ctx.dateTexte ? ` ${ctx.dateTexte}${ctx.heure ? ` à ${ctx.heure}` : ""}` : ctx.heure ? ` à ${ctx.heure}` : "";
+  return [
+    { libelle: "J'arrive dans 10 minutes", texte: `Bonjour, j'arrive dans une dizaine de minutes.${fin}` },
+    { libelle: "Retard d'une demi-heure", texte: `Bonjour, j'ai pris du retard sur le chantier précédent : j'arriverai avec environ 30 minutes de retard, désolé.${fin}` },
+    { libelle: "Confirmer le rendez-vous", texte: `Bonjour, je vous confirme notre rendez-vous${quand}. À bientôt.${fin}` },
+    { libelle: "Intervention terminée", texte: `Bonjour, l'intervention est terminée. La facture suit par e-mail. Merci de votre confiance.${fin}` },
+  ];
+}
+
+/**
  * Itinéraire vers l'adresse : sur iPhone, Plans s'ouvre directement
  * (guidage en un geste) ; ailleurs, maps.apple.com affiche une carte web.
  * L'ancien lien Google Maps ouvrait une page web dans Safari.

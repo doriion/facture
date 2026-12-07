@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Copy, Download, ExternalLink, Link2, Loader2, MapPin, MessageSquare, Move, Navigation, Palette, Pencil, Phone, Repeat, Search, Trash2, UserPlus, XCircle } from "lucide-react";
+import { CheckCircle2, Copy, Download, ExternalLink, Link2, Loader2, MapPin, Move, Navigation, Palette, Pencil, Phone, Repeat, Search, Trash2, UserPlus, XCircle } from "lucide-react";
 import { toast } from "sonner";
 
 import { appelerAction } from "@/lib/appel-action";
@@ -11,7 +11,8 @@ import { appelerAction } from "@/lib/appel-action";
 import type { AgendaEvent } from "@/lib/actions/agenda";
 import { deleteInterventionAction, restaurerInterventionAction, setInterventionAFacturerAction } from "@/lib/actions/interventions";
 import type { ChangementOptimiste } from "@/lib/agenda-optimiste";
-import { contactEvenement, lienAppel, lienItineraire, lienSms } from "@/lib/agenda-contact";
+import { contactEvenement, lienAppel, lienItineraire } from "@/lib/agenda-contact";
+import { SmsRapide } from "@/components/sms-rapide";
 import { clientDepuisEvenement } from "@/lib/client-depuis-evenement";
 import { ClientDetecteCard } from "@/components/agenda/client-detecte-card";
 import { libelleRecurrence } from "@/lib/agenda-recurrence";
@@ -279,12 +280,7 @@ export function EvenementDetailSheet({
                       Appeler
                     </a>
                   </Button>
-                  <Button asChild size="lg" variant="outline">
-                    <a href={lienSms(contact.telephone)}>
-                      <MessageSquare className="size-4" />
-                      SMS
-                    </a>
-                  </Button>
+                  <SmsRapide telephone={contact.telephone} dateTexte={`le ${libelleJourLong(e.date_start).toLowerCase()}`} heure={e.heure_debut ? heureCourte(e.heure_debut) : null} />
                 </>
               )}
               {e.kind === "external" && onReprendre && (

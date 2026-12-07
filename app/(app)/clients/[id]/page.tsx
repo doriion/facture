@@ -14,6 +14,7 @@ import {
   Wrench, Navigation, Receipt } from "lucide-react";
 
 import { getClient } from "@/lib/actions/clients";
+import { SmsRapide } from "@/components/sms-rapide";
 import { statutAffichageDevis } from "@/lib/validations/devis";
 import { aujourdhuiParis, dateParis } from "@/lib/dates";
 import { statutAffichageFacture } from "@/lib/factures-transitions";
@@ -104,14 +105,7 @@ export default async function ClientDetailPage(
                 </a>
               </Button>
             )}
-            {client.telephone && (
-              <Button variant="outline" asChild>
-                <a href={lienSms(client.telephone)}>
-                  <MessageSquare className="size-4" />
-                  SMS
-                </a>
-              </Button>
-            )}
+            {client.telephone && <SmsRapide telephone={client.telephone} size="default" />}
             {adresseClient(client) && (
               <Button variant="outline" asChild>
                 <a href={lienItineraire(adresseClient(client)!)} target="_blank" rel="noopener">

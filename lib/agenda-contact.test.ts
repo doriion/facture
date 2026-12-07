@@ -10,6 +10,8 @@ import {
   lienSms,
   telephoneNormalise,
   lienItineraireJournee,
+  lienSmsAvecTexte,
+  modelesSms,
 } from "./agenda-contact";
 
 describe("extraireTelephone", () => {
@@ -141,5 +143,18 @@ describe("itinéraire de la journée", () => {
     const lien = lienItineraireJournee(["1 rue A, Grenoble", "1 rue A, Grenoble", "2 rue B, Vizille", "3 rue C, Eybens"])!;
     expect(lien.startsWith("https://www.google.com/maps/dir/?api=1&destination=3+rue+C%2C+Eybens")).toBe(true);
     expect(decodeURIComponent(lien)).toContain("waypoints=1+rue+A,+Grenoble|2+rue+B,+Vizille");
+  });
+});
+
+describe("SMS prêts à envoyer", () => {
+  it("lien Messages avec le texte, numéro international", () => {
+    expect(lienSmsAvecTexte("06 64 19 18 15", "Bonjour, j'arrive")).toBe("sms:+33664191815?&body=Bonjour%2C%20j'arrive");
+  });
+  it("modèles : arrivée, retard, confirmation avec date et heure, signature", () => {
+    const m = modelesSms({ signature: "Nathan, NG Plomberie", dateTexte: "demain", heure: "9h" });
+    expect(m.map((x) => x.libelle)).toEqual(["J'arrive dans 10 minutes", "Retard d'une demi-heure", "Confirmer le rendez-vous", "Intervention terminée"]);
+    expect(m[2]!.texte).toContain("rendez-vous demain à 9h");
+    expect(m[0]!.texte.endsWith("Nathan, NG Plomberie")).toBe(true);
+    expect(modelesSms()[2]!.texte).toContain("notre rendez-vous. À bientôt.");
   });
 });
