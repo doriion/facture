@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { margesParChantier, margesParMois, totalMarges, type LigneMargeFacture } from "./marges-agregats";
+import { margesParChantier, margesParMois, totalMarges, type LigneMargeFacture, margesParActivite } from "./marges-agregats";
 
 const facture = (over: Partial<NonNullable<LigneMargeFacture["facture"]>> = {}) => ({
   id: "f1",
@@ -113,5 +113,21 @@ describe("facture ventilée en acompte + solde", () => {
   it("acompte sans parent dans la période : compté comme avant", () => {
     const chantiers = margesParChantier([ligne({ facture: acompte, prix_unitaire_ht: 650, prix_achat_ttc_unitaire: null })]);
     expect(chantiers.map((c) => c.numero)).toEqual(["F-2026-0022"]);
+  });
+});
+
+describe("margesParActivite", () => {
+  const chantier = (id: string, type_activite: string | null, totalHt: number, cout: number): Parameters<typeof margesParActivite>[0][number] => ({
+    id, numero: id, date_emission: "2026-11-01", client_nom: null, type_activite, avoir: false, ventilee: false,
+    totalHt, coutRenseigne: cout, margeEuros: totalHt - cout, margePct: null, nbLignesSansPa: 0,
+  });
+  it("regroupe par activité, marge par heure quand les heures sont connues", () => {
+    const r = margesParActivite(
+      [chantier("a", "installation_clim", 2000, 1200), chantier("b", "installation_clim", 1000, 400), chantier("c", "plomberie", 500, 100), chantier("d", null, 100, 0)],
+      new Map([["a", 6], ["b", 4]]),
+    );
+    expect(r.map((x) => x.type_activite)).toEqual(["installation_clim", "plomberie", "autre"]);
+    expect(r[0]).toMatchObject({ nbFactures: 2, totalHt: 3000, coutRenseigne: 1600, margeEuros: 1400, margePct: 46.67, heures: 10, margeParHeure: 140 });
+    expect(r[1]!.margeParHeure).toBeNull();
   });
 });

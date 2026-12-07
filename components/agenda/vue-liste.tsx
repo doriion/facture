@@ -6,9 +6,10 @@ import { AlertTriangle, Building2, CalendarPlus, ListTodo, MapPin, Navigation, P
 
 import type { AFacturerItem, AgendaEvent, ReleveEnAttente } from "@/lib/actions/agenda";
 import type { TacheDuJour } from "@/lib/actions/taches";
+import type { AcompteAEnvoyer } from "@/lib/actions/fil-du-jour";
 import { contactEvenement, lienItineraireJournee } from "@/lib/agenda-contact";
 import { grouperParJour, heureCourte, libelleJour } from "@/lib/agenda-vues";
-import { formatDateFr } from "@/lib/format";
+import { formatDateFr, formatEuros } from "@/lib/format";
 import { LABELS_TYPE_INTERVENTION } from "@/lib/validations/intervention";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -103,6 +104,7 @@ export function VueListe({
   taches = [],
   aFacturer = [],
   releves = [],
+  acomptesAEnvoyer = [],
   nbExternalAFacturer = 0,
   onVoirAFacturer,
 }: {
@@ -118,6 +120,8 @@ export function VueListe({
   aFacturer?: AFacturerItem[];
   /** Interventions des donneurs d'ordre en attente de relevé mensuel. */
   releves?: ReleveEnAttente[];
+  /** Factures d'acompte créées à la signature d'un devis, à envoyer. */
+  acomptesAEnvoyer?: AcompteAEnvoyer[];
   /** RDV iPhone à rattacher à une facture. */
   nbExternalAFacturer?: number;
   /** Ouvre la liste complète « à facturer » (feuille du bas sur téléphone). */
@@ -258,6 +262,34 @@ export function VueListe({
           </ul>
         )}
       </section>
+
+      {/* ACOMPTES — créés à la signature en ligne, un tap pour les envoyer. */}
+      {acomptesAEnvoyer.length > 0 && (
+        <section>
+          <h3 className="mb-1.5 flex items-center gap-1.5 text-base font-bold text-green-700 dark:text-green-400">
+            <Receipt className="size-4" />
+            Acomptes à envoyer
+          </h3>
+          <ul className="divide-y overflow-hidden rounded-lg border bg-card">
+            {acomptesAEnvoyer.map((a) => (
+              <li key={a.id} className="flex items-center gap-2 px-3 py-2 text-sm">
+                <div className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">
+                    {a.numero} · {formatEuros(a.total_ht)}
+                  </span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {a.client_nom ?? "Client"}
+                    {a.parent_numero ? ` · acompte sur ${a.parent_numero}` : ""}
+                  </span>
+                </div>
+                <Button asChild size="sm">
+                  <Link href={`/factures/${a.id}`}>Envoyer</Link>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* RELEVÉS — les tournées à facturer au donneur d'ordre, en un bloc. */}
       {releves.length > 0 && (

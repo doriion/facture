@@ -7,6 +7,7 @@ import { buildEmetteurSnapshot } from "@/lib/emetteur";
 import { signatureDevisPubliqueSchema } from "@/lib/devis-public";
 import { getDevisParToken, rendrePdfDevisPublic } from "@/lib/devis/public";
 import { buildDevisSigneArtisanEmail, buildDocumentEmail, isEmailConfigured, sendEmail, signatureDepuisProfil } from "@/lib/email";
+import { preparerAcompteApresSignature } from "@/lib/documents/conversion";
 import { envoyerNotification, pushConfigure } from "@/lib/push/envoi";
 import { formatDateFr, formatEuros } from "@/lib/format";
 
@@ -113,6 +114,32 @@ export async function POST(req: NextRequest, props: { params: Promise<{ token: s
 
   // La signature est ACQUISE : la suite est en meilleur effort.
   const anomalies: string[] = [];
+  // Devis avec acompte : la facture de référence et la facture d'acompte
+  // sont créées tout de suite (brouillons), une tâche rappelle de
+  // l'envoyer. L'artisan n'a plus qu'à relire et appuyer sur Envoyer.
+  let acompteInfo: string | null = null;
+  try {
+    const auto = await preparerAcompteApresSignature(service, devis.user_id, devis);
+    if (auto) {
+      if (auto.ok) {
+        acompteInfo = `Facture d'acompte ${auto.data.acompteNumero} (${formatEuros(auto.data.montant)}) créée en brouillon, avec la facture ${auto.data.factureNumero} : à relire et envoyer.`;
+        await service.from("taches").insert({
+          user_id: devis.user_id,
+          titre: `Envoyer la facture d'acompte ${auto.data.acompteNumero} à ${pub.client?.nom ?? "votre client"}`,
+          notes: `Créée automatiquement à la signature du devis ${devis.numero}.`,
+          date_echeance: aujourdhuiParis(),
+          priorite: "urgente",
+          facture_id: auto.data.acompteId,
+          devis_id: devis.id,
+        });
+      } else {
+        anomalies.push(`acompte automatique : ${auto.error}`);
+      }
+    }
+  } catch (e) {
+    Sentry.captureException(e, { tags: { route: "devis/signer", etape: "acompte" } });
+    anomalies.push(`acompte automatique : ${e instanceof Error ? e.message : String(e)}`);
+  }
   try {
     const apres = await getDevisParToken(token);
     const expediteurNom = apres.prestataireNom;
@@ -152,6 +179,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ token: s
           dateSignatureText,
           totalText: formatEuros(Number(apres.devis.total_ht)),
           acompteText: apres.acompteText,
+          acompteInfo,
           lienFiche: `/devis/${apres.devis.id}`,
         });
         const envoi = await sendEmail({ to: apres.profil.email_pro, subject: emailArtisan.subject, html: emailArtisan.html, text: emailArtisan.text, attachments: [piece] });
@@ -163,7 +191,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ token: s
       for (const a of abonnements ?? []) {
         const r = await envoyerNotification(a, {
           titre: `Devis ${devis.numero} signé`,
-          corps: `${parsed.data.signataire_nom} a signé en ligne — ${formatEuros(Number(devis.total_ht))}.`,
+          corps: `${parsed.data.signataire_nom} a signé en ligne — ${formatEuros(Number(devis.total_ht))}.${acompteInfo ? " Facture d'acompte prête à envoyer." : ""}`,
           url: `/devis/${devis.id}`,
           tag: `devis-${devis.id}`,
         });

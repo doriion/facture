@@ -31,8 +31,12 @@ export type RdvDuJour = Pick<
   | "a_facturer"
 >;
 
+export type AcompteAEnvoyer = { id: string; numero: string; client_nom: string | null; total_ht: number; parent_numero: string | null };
+
 export type FilDuJour = {
   date: string;
+  /** Factures d'acompte créées à la signature en ligne, encore en brouillon : un tap pour les envoyer. */
+  acomptesAEnvoyer: AcompteAEnvoyer[];
   /** Relevés mensuels à préparer (interventions des donneurs d'ordre). */
   releves: ReleveEnAttente[];
   /** Rendez-vous du jour (interventions, visites d'entretien, débuts de travaux), par heure. */
@@ -82,11 +86,12 @@ export async function getFilDuJour(): Promise<FilDuJour> {
       a_facturer: e.a_facturer,
     }));
 
-  const { devisAFacturer, devisARelancer: aRelancer } = await devisDuFil(date);
+  const [{ devisAFacturer, devisARelancer: aRelancer }, acomptesAEnvoyer] = await Promise.all([devisDuFil(date), getAcomptesAEnvoyer()]);
 
   return {
     date,
     rdv,
+    acomptesAEnvoyer,
     releves,
     aFacturer: aFacturer.slice(0, MAX_A_FACTURER),
     nbAFacturer: aFacturer.length,
@@ -120,4 +125,24 @@ async function devisDuFil(today: string): Promise<{ devisAFacturer: DevisDuFil[]
     devisAFacturer: rows.filter((d) => d.statut === "accepte").map(versFil),
     devisARelancer: devisARelancer(rows, today).map(versFil),
   };
+}
+
+/** Acomptes en brouillon (créés automatiquement à la signature d'un devis), à envoyer. */
+export async function getAcomptesAEnvoyer(): Promise<AcompteAEnvoyer[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("factures")
+    .select("id, numero, total_ht, client:clients(nom), parent:factures!facture_parent_id(numero)")
+    .eq("type_facture", "acompte")
+    .eq("statut", "brouillon")
+    .order("date_emission", { ascending: false })
+    .limit(10);
+  type Row = { id: string; numero: string; total_ht: number; client: { nom: string } | null; parent: { numero: string } | { numero: string }[] | null };
+  return ((data ?? []) as unknown as Row[]).map((f) => ({
+    id: f.id,
+    numero: f.numero,
+    client_nom: f.client?.nom ?? null,
+    total_ht: Number(f.total_ht),
+    parent_numero: Array.isArray(f.parent) ? f.parent[0]?.numero ?? null : f.parent?.numero ?? null,
+  }));
 }

@@ -69,6 +69,7 @@ import { EvenementDetailSheet } from "@/components/agenda/evenement-detail-sheet
 import { VueGrilleHoraire } from "@/components/agenda/vue-grille-horaire";
 import { LigneEvenement, VueListe } from "@/components/agenda/vue-liste";
 import type { TacheDuJour } from "@/lib/actions/taches";
+import type { AcompteAEnvoyer } from "@/lib/actions/fil-du-jour";
 import {
   getAgendaExternes,
   type AgendaData,
@@ -227,6 +228,7 @@ export function AgendaCalendar({
   externesCle = 0,
   aujourdhui,
   taches = [],
+  acomptesAEnvoyer = [],
 }: {
   data: AgendaData;
   clients: ClientOption[];
@@ -243,6 +245,8 @@ export function AgendaCalendar({
   aujourdhui?: string;
   /** Tâches échues aujourd'hui et en retard (vue liste, bloc « Aujourd'hui »). */
   taches?: TacheDuJour[];
+  /** Factures d'acompte à envoyer (vue liste). */
+  acomptesAEnvoyer?: AcompteAEnvoyer[];
 }) {
   const router = useRouter();
   // « Aujourd'hui » vit : une PWA laissée ouverte passe minuit, et le
@@ -873,6 +877,7 @@ export function AgendaCalendar({
           onOuvrir={setDetail}
           onPlanifier={openQuickAdd}
           taches={taches}
+          acomptesAEnvoyer={acomptesAEnvoyer}
           aFacturer={data.aFacturer}
           releves={data.releves}
           nbExternalAFacturer={stats.nbExternalAFacturer}

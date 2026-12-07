@@ -205,7 +205,8 @@ function ligneIntervention(v: InterventionFormValues, userId: string) {
     duree_minutes: v.duree_minutes,
     facture_id: v.facture_id ?? null,
     notes: v.notes || null,
-    a_facturer: v.a_facturer ?? true,
+    // Une indisponibilité n'est jamais à facturer.
+    a_facturer: v.type === "indisponibilite" ? false : (v.a_facturer ?? true),
   };
 }
 
@@ -406,7 +407,7 @@ export async function updateInterventionAction(
       duree_minutes: v.duree_minutes,
       facture_id: v.facture_id ?? null,
       notes: v.notes || null,
-      a_facturer: v.a_facturer ?? true,
+      a_facturer: v.type === "indisponibilite" ? false : (v.a_facturer ?? true),
     })
     .eq("id", id);
 
@@ -756,5 +757,47 @@ export async function deplacerInterventionAction(
   revalidatePath("/interventions");
   revalidatePath(`/interventions/${id}`);
   revalidatePath("/agenda");
+  return { ok: true, data: undefined };
+}
+
+export type InterventionSansClient = {
+  id: string;
+  date_intervention: string;
+  heure_debut: string | null;
+  type: string;
+  description: string | null;
+  donneur_ordre_id: string | null;
+};
+
+/** Interventions sans fiche client (hors supprimées et indisponibilités), les plus récentes d'abord. */
+export async function interventionsSansClient(): Promise<InterventionSansClient[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("interventions")
+    .select("id, date_intervention, heure_debut, type, description, donneur_ordre_id")
+    .is("client_id", null)
+    .is("supprime_le", null)
+    .neq("type", "indisponibilite")
+    .order("date_intervention", { ascending: false })
+    .limit(300);
+  return (data ?? []) as InterventionSansClient[];
+}
+
+/** Rattache une intervention sans client à une fiche existante. */
+export async function rattacherClientInterventionAction(interventionId: string, clientId: string): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("interventions")
+    .update({ client_id: clientId })
+    .eq("id", interventionId)
+    .is("client_id", null)
+    .select("id")
+    .maybeSingle();
+  if (error) return { ok: false, error: error.message };
+  if (!data) return { ok: false, error: "Cette intervention a déjà un client." };
+  revalidatePath("/agenda");
+  revalidatePath("/interventions");
+  revalidatePath(`/interventions/${interventionId}`);
+  revalidatePath(`/clients/${clientId}`);
   return { ok: true, data: undefined };
 }

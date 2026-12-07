@@ -21,11 +21,13 @@ export type LigneProposee = {
 };
 
 export type PropositionFacturation = {
-  source: "devis" | "catalogue" | "bareme" | "libre";
-  /** « Devis D-2026-0031 accepté », « Article du catalogue », « Barème d'entretien », « À compléter » */
+  source: "solde" | "devis" | "catalogue" | "bareme" | "libre";
+  /** « Solde de la facture F-… », « Devis D-2026-0031 accepté », « Article du catalogue », « Barème d'entretien », « À compléter » */
   titre: string;
   detail: string;
   devisId?: string;
+  /** Source « solde » : facture de référence dont l'acompte est déjà facturé. */
+  parentId?: string;
   lignes: LigneProposee[];
   totalHt: number;
   /** Facture envoyable telle quelle (prix connus). */
@@ -37,6 +39,15 @@ export type DevisPourCloture = {
   numero: string;
   total_ht: number;
   lignes: Array<{ designation: string; quantite: number; prix_unitaire_ht: number; prix_achat_ttc_unitaire: number | null; fournisseur: string | null; nature_fiscale: string | null; type: string | null }>;
+};
+
+/** Facture de référence du client, acompte(s) facturé(s), solde pas encore émis. */
+export type SoldePourCloture = {
+  parentId: string;
+  parentNumero: string;
+  devisNumero: string | null;
+  totalHt: number;
+  acomptes: number;
 };
 
 export type InterventionPourCloture = {
@@ -77,10 +88,26 @@ export function propositionsFacturation(args: {
   devisAcceptes: DevisPourCloture[];
   catalogue: PrestationCatalogue[];
   bareme: BaremeEntretien | null;
+  soldes?: SoldePourCloture[];
 }): PropositionFacturation[] {
   const { intervention: it } = args;
   const props: PropositionFacturation[] = [];
   const typeLabel = LABELS_TYPE_INTERVENTION[it.type as keyof typeof LABELS_TYPE_INTERVENTION] ?? it.type;
+
+  // 0. Chantier déjà commencé par un acompte : le solde est la facture attendue.
+  for (const s of args.soldes ?? []) {
+    const reste = arrondi(s.totalHt - s.acomptes);
+    if (reste <= 0) continue;
+    props.push({
+      source: "solde",
+      titre: `Solde de la facture ${s.parentNumero}${s.devisNumero ? ` (devis ${s.devisNumero})` : ""}`,
+      detail: `Acompte déjà facturé ${s.acomptes.toLocaleString("fr-FR", { minimumFractionDigits: 2 })} € sur ${s.totalHt.toLocaleString("fr-FR", { minimumFractionDigits: 2 })} € : reste à facturer`,
+      parentId: s.parentId,
+      lignes: [],
+      totalHt: reste,
+      prete: true,
+    });
+  }
 
   // 1. Devis accepté du client, pas encore facturé : c'est la facture attendue.
   for (const d of args.devisAcceptes) {

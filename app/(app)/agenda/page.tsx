@@ -5,6 +5,7 @@ import { getAgendaEvents } from "@/lib/actions/agenda";
 import { listClientsLegers } from "@/lib/actions/clients";
 import { getProfil } from "@/lib/actions/profil";
 import { getTachesDuJour } from "@/lib/actions/taches";
+import { getAcomptesAEnvoyer } from "@/lib/actions/fil-du-jour";
 import { getCouleursEvenements } from "@/lib/actions/agenda-couleurs";
 import { aujourdhuiParis } from "@/lib/agenda-facturation";
 import { normalizeCouleurs } from "@/lib/agenda-colors";
@@ -73,7 +74,7 @@ export default async function AgendaPage(
   // 6 jours des mois adjacents, qui restaient vides au swipe.
   const debutFenetre = ajouterJours(moisPrecedent, -7);
   const finFenetre = ajouterJours(moisSuivant, 7);
-  const [data, clients, profil, couleursEvenements, taches] = await Promise.all([
+  const [data, clients, profil, couleursEvenements, taches, acomptesAEnvoyer] = await Promise.all([
     getAgendaEvents(year, month, {
       depuis: debutFenetre < aujourdhui ? debutFenetre : aujourdhui,
       jusquau: finFenetre > finListe ? finFenetre : finListe,
@@ -83,6 +84,8 @@ export default async function AgendaPage(
     getCouleursEvenements(),
     // Tâches échues / en retard : affichées dans « Aujourd'hui » (vue liste).
     getTachesDuJour(),
+    // Acomptes créés à la signature d'un devis, à envoyer (vue liste).
+    getAcomptesAEnvoyer(),
   ]);
   const couleurs = normalizeCouleurs(profil?.agenda_couleurs);
 
@@ -128,6 +131,7 @@ export default async function AgendaPage(
         externesCle={0}
         aujourdhui={aujourdhui}
         taches={taches}
+        acomptesAEnvoyer={acomptesAEnvoyer}
       />
     </div>
   );

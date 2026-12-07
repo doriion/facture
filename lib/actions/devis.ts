@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { createClient } from "@/lib/supabase/server";
 import { completerPrixAchatCatalogue, completerPrixAchatLignes } from "@/lib/catalogue-sync";
+import { convertirDevisEnFacture } from "@/lib/documents/conversion";
 import { expirationLienDevis } from "@/lib/devis-public";
 import { MODELE_DEVIS_COMPLET } from "@/lib/devis-modele";
 import { motifIlike } from "@/lib/postgrest";
@@ -12,7 +13,6 @@ import { ajouterJours } from "@/lib/agenda-vues";
 import { figerEmetteurDocument } from "@/lib/actions/emetteur-helpers";
 import { remplacerLignesDocument } from "@/lib/actions/lignes-helpers";
 import {
-  conversionDevisAutorisee,
   motifVerrouDevis,
   transitionDevisAutorisee, devisSigne, MOTIF_DEVIS_MODELE, MOTIF_DEVIS_CONVERTI, MOTIF_DEVIS_SIGNE } from "@/lib/devis-transitions";
 import { normaliserNomModele, trierModeles } from "@/lib/modeles-devis";
@@ -565,133 +565,15 @@ export async function convertirDevisEnFactureAction(
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, error: "Non authentifié." };
 
-  // Charger le devis + ses lignes
-  const { data: devis } = await supabase
-    .from("devis")
-    .select("*")
-    .eq("id", devisId)
-    .maybeSingle();
-  if (!devis) return { ok: false, error: "Devis introuvable." };
-
-  // Seul un devis accepté se convertit (la signature client le passe
-  // déjà en accepté, le flux signé reste donc direct).
-  const autorisee = conversionDevisAutorisee(devis.statut, {
-    convertie: !!devis.facture_id,
-    modele: devis.est_modele,
-  });
-  if (!autorisee.ok) return { ok: false, error: autorisee.error };
-
-  const { data: lignes } = await supabase
-    .from("devis_lignes")
-    .select("*")
-    .eq("devis_id", devisId)
-    .order("ordre");
-  if (!lignes || lignes.length === 0) {
-    return { ok: false, error: "Le devis ne contient aucune ligne." };
-  }
-
-  // Numéro de facture
-  const { data: numero, error: numeroErr } = await supabase.rpc(
-    "next_document_number",
-    { p_type: "facture" },
-  );
-  if (numeroErr || !numero) {
-    return {
-      ok: false,
-      error: numeroErr?.message ?? "Échec de la génération du numéro.",
-    };
-  }
-
-  // Création facture (brouillon)
-  const today = aujourdhuiParis();
-  // Échéance calculée sur la date d'émission (heure de Paris), pas sur
-  // l'horloge UTC : entre 0 h et 2 h, elle tombait à J+29.
-  const echeance = ajouterJours(today, 30);
-
-  const { data: facture, error: insertErr } = await supabase
-    .from("factures")
-    .insert({
-      user_id: user.id,
-      numero,
-      client_id: devis.client_id,
-      date_emission: today,
-      date_echeance: echeance,
-      date_prestation: devis.date_debut_travaux,
-      date_prestation_fin:
-        devis.date_debut_travaux && devis.duree_estimee_jours
-          ? ajouterJours(devis.date_debut_travaux, devis.duree_estimee_jours - 1)
-          : null,
-      type_activite: devis.type_activite,
-      statut: "brouillon",
-      total_ht: devis.total_ht,
-      conditions_paiement: devis.conditions,
-      // Lien vers le devis d'origine (imprimé sur la facture) et lieu
-      // des travaux repris tels quels.
-      devis_id: devis.id,
-      adresse_chantier: devis.adresse_chantier ?? null,
-      notes: `Convertie depuis le devis ${devis.numero}.`,
-      equipement_info: devis.equipement_info,
-      aides_financieres: devis.aides_financieres,
-    })
-    .select("id, numero")
-    .single();
-
-  if (insertErr || !facture) {
-    return {
-      ok: false,
-      error: insertErr?.message ?? "Échec de la création de la facture.",
-    };
-  }
-
-  // Recopie des lignes
-  const lignesPayload = lignes.map((l, idx) => ({
-    user_id: user.id,
-    facture_id: facture.id,
-    ordre: idx,
-    designation: l.designation,
-    nature_fiscale: l.nature_fiscale ?? "bic_prestations",
-    type: l.type ?? "ligne",
-    quantite: Number(l.quantite),
-    prix_unitaire_ht: Number(l.prix_unitaire_ht),
-    prix_achat_ttc_unitaire: l.prix_achat_ttc_unitaire ?? null,
-    fournisseur: l.fournisseur ?? null,
-    total_ht: Number(l.total_ht),
-  }));
-  const { error: lignesErr } = await supabase
-    .from("factures_lignes")
-    .insert(lignesPayload);
-  if (lignesErr) {
-    await supabase.from("factures").delete().eq("id", facture.id);
-    return { ok: false, error: lignesErr.message };
-  }
-
-  // Lien devis → facture. `.is("facture_id", null)` + contrôle du
-  // résultat : deux conversions simultanées ne peuvent pas créer deux
-  // factures pour le même devis — la seconde est annulée proprement.
-  const { data: lie, error: lienErr } = await supabase
-    .from("devis")
-    .update({ facture_id: facture.id, statut: "accepte" })
-    .eq("id", devisId)
-    .is("facture_id", null)
-    .select("id");
-  if (lienErr || !lie || lie.length === 0) {
-    await supabase.from("factures_lignes").delete().eq("facture_id", facture.id);
-    await supabase.from("factures").delete().eq("id", facture.id);
-    return {
-      ok: false,
-      error:
-        lienErr?.message ?? "Ce devis vient d'être converti dans un autre onglet.",
-    };
-  }
-
-  // Devis accepté = engageant : mentions émetteur figées.
-  await figerEmetteurDocument(supabase, "devis", devisId);
+  // Logique partagée avec la signature en ligne (lib/documents/conversion).
+  const res = await convertirDevisEnFacture(supabase, user.id, devisId);
+  if (!res.ok) return res;
 
   revalidatePath("/devis");
   revalidatePath("/devis/modeles");
   revalidatePath(`/devis/${devisId}`);
   revalidatePath("/factures");
-  return { ok: true, data: { factureId: facture.id, numero: facture.numero } };
+  return res;
 }
 
 // ----- Helpers internes -----

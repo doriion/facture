@@ -7,6 +7,9 @@ export const TYPES_INTERVENTION = [
   "depannage",
   "entretien",
   "autre",
+  // Vacances, perso, formation : dans l'agenda, mais ni à facturer ni
+  // dans les chiffres.
+  "indisponibilite",
 ] as const;
 
 export type TypeIntervention = (typeof TYPES_INTERVENTION)[number];
@@ -16,6 +19,7 @@ export const LABELS_TYPE_INTERVENTION = {
   depannage: "Dépannage",
   entretien: "Entretien",
   autre: "Autre",
+  indisponibilite: "Indisponible (perso, vacances)",
 } as const;
 
 /**
