@@ -61,9 +61,12 @@ export function ClientsTable({ clients }: { clients: Client[] }) {
                   </p>
                 )}
               </div>
-              <Badge variant={typeVariant[c.type] ?? "default"}>
-                {TYPES_CLIENT[c.type as keyof typeof TYPES_CLIENT] ?? c.type}
-              </Badge>
+              <span className="flex shrink-0 flex-col items-end gap-1">
+                <Badge variant={typeVariant[c.type] ?? "default"}>
+                  {TYPES_CLIENT[c.type as keyof typeof TYPES_CLIENT] ?? c.type}
+                </Badge>
+                {c.est_donneur_ordre && <Badge variant="outline">Donneur d&apos;ordre</Badge>}
+              </span>
             </div>
             <div className="mt-2 space-y-0.5 text-xs text-muted-foreground">
               {(c.code_postal || c.ville) && (
@@ -151,6 +154,7 @@ export function ClientsTable({ clients }: { clients: Client[] }) {
                 <Badge variant={typeVariant[c.type] ?? "default"}>
                   {TYPES_CLIENT[c.type as keyof typeof TYPES_CLIENT] ?? c.type}
                 </Badge>
+                {c.est_donneur_ordre && <Badge variant="outline" className="ml-1">Donneur d&apos;ordre</Badge>}
               </TableCell>
               <TableCell className="text-sm">
                 {c.code_postal && (

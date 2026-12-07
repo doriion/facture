@@ -1,6 +1,6 @@
 "use server";
 
-import { getAgendaEvents, type AFacturerItem, type AgendaEvent } from "@/lib/actions/agenda";
+import { getAgendaEvents, type AFacturerItem, type AgendaEvent, type ReleveEnAttente } from "@/lib/actions/agenda";
 import { aujourdhuiParis, composantesYmd } from "@/lib/dates";
 import { createClient } from "@/lib/supabase/server";
 import { devisARelancer, joursDepuisContact } from "@/lib/devis-relances";
@@ -33,6 +33,8 @@ export type RdvDuJour = Pick<
 
 export type FilDuJour = {
   date: string;
+  /** Relevés mensuels à préparer (interventions des donneurs d'ordre). */
+  releves: ReleveEnAttente[];
   /** Rendez-vous du jour (interventions, visites d'entretien, débuts de travaux), par heure. */
   rdv: RdvDuJour[];
   /** Interventions passées sans facture, les plus récentes d'abord. */
@@ -56,7 +58,7 @@ const MAX_A_FACTURER = 5;
 export async function getFilDuJour(): Promise<FilDuJour> {
   const date = aujourdhuiParis();
   const { annee, mois } = composantesYmd(date);
-  const { events, aFacturer } = await getAgendaEvents(annee, mois, { depuis: date, jusquau: date });
+  const { events, aFacturer, releves } = await getAgendaEvents(annee, mois, { depuis: date, jusquau: date });
 
   const rdv = events
     .filter(
@@ -85,6 +87,7 @@ export async function getFilDuJour(): Promise<FilDuJour> {
   return {
     date,
     rdv,
+    releves,
     aFacturer: aFacturer.slice(0, MAX_A_FACTURER),
     nbAFacturer: aFacturer.length,
     devisAFacturer,

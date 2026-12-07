@@ -40,7 +40,7 @@ export async function listInterventions(params?: {
   const supabase = await createClient();
   let query = supabase
     .from("interventions")
-    .select("*, client:clients(id, nom, type), facture:factures(id, numero)")
+    .select("*, client:clients!client_id(id, nom, type), facture:factures(id, numero)")
     .is("supprime_le", null)
     .order("date_intervention", { ascending: false });
 
@@ -69,7 +69,7 @@ export async function getIntervention(id: string): Promise<{
   const supabase = await createClient();
   const { data } = await supabase
     .from("interventions")
-    .select("*, client:clients(*), facture:factures(id, numero, statut)")
+    .select("*, client:clients!client_id(*), facture:factures(id, numero, statut)")
     .eq("id", id)
     .maybeSingle();
 
@@ -181,6 +181,7 @@ function ligneIntervention(v: InterventionFormValues, userId: string) {
     ...(v.id ? { id: v.id } : {}),
     user_id: userId,
     client_id: v.client_id || null,
+    donneur_ordre_id: v.donneur_ordre_id || null,
     date_intervention: v.date_intervention,
     date_fin: v.date_fin || null,
     heure_debut: v.heure_debut || null,
@@ -379,6 +380,7 @@ export async function updateInterventionAction(
     .from("interventions")
     .update({
       client_id: v.client_id || null,
+      donneur_ordre_id: v.donneur_ordre_id || null,
       date_intervention: v.date_intervention,
       date_fin: v.date_fin || null,
       heure_debut: v.heure_debut || null,
@@ -447,7 +449,7 @@ export async function listCorbeille(): Promise<InterventionCorbeille[]> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("interventions")
-    .select("id, date_intervention, date_fin, heure_debut, description, type, supprime_le, client:clients(nom)")
+    .select("id, date_intervention, date_fin, heure_debut, description, type, supprime_le, client:clients!client_id(nom)")
     .not("supprime_le", "is", null)
     .order("supprime_le", { ascending: false })
     .limit(200);

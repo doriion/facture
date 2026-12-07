@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Camera, CheckCircle2, ClipboardPaste, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { creerDonneurOrdreAction } from "@/lib/actions/clients";
 import { creerTourneeAction } from "@/lib/actions/tournee";
 import { appelerAction } from "@/lib/appel-action";
 import { compressImage } from "@/lib/image-compress";
@@ -29,8 +30,47 @@ BENIC Guy 06 12 34 56 78
 
 type Ligne = RdvTournee & { cle: number; garder: boolean };
 
-export function SaisieTournee({ dateParDefaut }: { dateParDefaut: string }) {
+const CLE_DONNEUR = "facture-ae:tournee-donneur";
+const AUCUN_DONNEUR = "aucun";
+const NOUVEAU_DONNEUR = "nouveau";
+
+export function SaisieTournee({ dateParDefaut, donneursOrdre = [] }: { dateParDefaut: string; donneursOrdre?: Array<{ id: string; nom: string }> }) {
   const router = useRouter();
+  const [donneurs, setDonneurs] = useState(donneursOrdre);
+  // Dernier donneur d'ordre choisi, mémorisé sur l'appareil ; à défaut le
+  // seul connu (les tournées sont presque toujours pour lui).
+  const [donneurId, setDonneurId] = useState<string>(() => {
+    try {
+      const memo = localStorage.getItem(CLE_DONNEUR);
+      if (memo && donneursOrdre.some((d) => d.id === memo)) return memo;
+    } catch {
+      // stockage indisponible
+    }
+    return donneursOrdre.length === 1 ? donneursOrdre[0]!.id : AUCUN_DONNEUR;
+  });
+  function choisirDonneur(v: string) {
+    if (v === NOUVEAU_DONNEUR) {
+      const nom = window.prompt("Nom de la société donneuse d'ordre :");
+      if (!nom?.trim()) return;
+      void creerDonneurOrdreAction(nom).then((r) => {
+        if (!r.ok) return void toast.error("Création impossible", { description: r.error });
+        setDonneurs((cur) => [...cur, r.data].sort((a, b) => a.nom.localeCompare(b.nom)));
+        setDonneurId(r.data.id);
+        try {
+          localStorage.setItem(CLE_DONNEUR, r.data.id);
+        } catch {
+          // stockage indisponible
+        }
+      });
+      return;
+    }
+    setDonneurId(v);
+    try {
+      localStorage.setItem(CLE_DONNEUR, v);
+    } catch {
+      // stockage indisponible
+    }
+  }
   const inputPhoto = useRef<HTMLInputElement | null>(null);
   const [texte, setTexte] = useState("");
   const [dateRef, setDateRef] = useState(dateParDefaut);
@@ -91,6 +131,7 @@ export function SaisieTournee({ dateParDefaut }: { dateParDefaut: string }) {
         dureeMinutes: Number(duree) || 60,
         creerClients,
         aFacturer,
+        donneurOrdreId: donneurId === AUCUN_DONNEUR ? null : donneurId,
       }),
     );
     setEnvoi(false);
@@ -144,7 +185,7 @@ export function SaisieTournee({ dateParDefaut }: { dateParDefaut: string }) {
               Coller
             </Button>
           </div>
-          <div className="grid gap-3 sm:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-5">
             <div className="space-y-1.5">
               <Label htmlFor="t-date">Date si absente du texte</Label>
               <Input id="t-date" type="date" value={dateRef} onChange={(e) => setDateRef(e.target.value)} />
@@ -161,6 +202,23 @@ export function SaisieTournee({ dateParDefaut }: { dateParDefaut: string }) {
                       {LABELS_TYPE_INTERVENTION[t]}
                     </SelectItem>
                   ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="t-donneur">Pour qui ?</Label>
+              <Select value={donneurId} onValueChange={choisirDonneur}>
+                <SelectTrigger id="t-donneur">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={AUCUN_DONNEUR}>Mes clients (facturés un par un)</SelectItem>
+                  {donneurs.map((d) => (
+                    <SelectItem key={d.id} value={d.id}>
+                      {d.nom} (relevé mensuel)
+                    </SelectItem>
+                  ))}
+                  <SelectItem value={NOUVEAU_DONNEUR}>+ Nouveau donneur d&apos;ordre…</SelectItem>
                 </SelectContent>
               </Select>
             </div>

@@ -41,6 +41,9 @@ export const clientSchema = z
         message: "Numéro de téléphone invalide (format FR).",
       }),
     notes: z.string().trim().max(2000).optional().or(z.literal("")),
+    // Société donneuse d'ordre (tournées d'entretien) : ses interventions
+    // se facturent au mois par relevé, pas une par une.
+    est_donneur_ordre: z.boolean().optional(),
   })
   .superRefine((val, ctx) => {
     // SIRET requis et valide pour les clients pro

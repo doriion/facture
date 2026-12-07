@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 
-import { listClients } from "@/lib/actions/clients";
+import { listClients, listDonneursOrdre } from "@/lib/actions/clients";
 import { getIntervention } from "@/lib/actions/interventions";
 import { formatDateFr } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,7 @@ export default async function NouvelleInterventionPage(
     searchParams.source && /^[0-9a-f-]{36}$/i.test(searchParams.source)
       ? (await getIntervention(searchParams.source)).intervention
       : null;
-  const clients = await listClients();
+  const [clients, donneursOrdre] = await Promise.all([listClients(), listDonneursOrdre()]);
   // ?client= (depuis la fiche client) : pré-sélectionné s'il existe.
   const clientDemande = searchParams.client ?? source?.client_id ?? undefined;
   const clientParDefaut = clients.some((c) => c.id === clientDemande)
@@ -70,6 +70,7 @@ export default async function NouvelleInterventionPage(
           client et le renseigner plus tard (obligatoire pour facturer). */}
       <InterventionForm
         clients={clients}
+        donneursOrdre={donneursOrdre}
         clientIdParDefaut={clientParDefaut}
         prefill={prefill}
       />

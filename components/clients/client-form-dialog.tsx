@@ -193,6 +193,18 @@ export function ClientFormDialog({
           )}
 
           {(currentType === "professionnel" || currentType === "syndic") && (
+            <div className="md:col-span-2">
+              <label className="flex cursor-pointer items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={watch("est_donneur_ordre") === true} onChange={(ev) => setValue("est_donneur_ordre", ev.target.checked)} />
+                <span>
+                  Donneur d&apos;ordre
+                  <span className="ml-1 text-xs text-muted-foreground">(tournées faites pour cette société : facturées au mois par un relevé, pas une par une)</span>
+                </span>
+              </label>
+            </div>
+          )}
+
+          {(currentType === "professionnel" || currentType === "syndic") && (
             <div className="space-y-1.5 md:col-span-2">
               <Label htmlFor="raison_sociale">Raison sociale</Label>
               <Input
@@ -290,5 +302,6 @@ function defaultValuesFromClient(client?: Client): ClientFormValues {
     email: client?.email ?? "",
     telephone: client?.telephone ?? "",
     notes: client?.notes ?? "",
+    est_donneur_ordre: client?.est_donneur_ordre ?? false,
   };
 }

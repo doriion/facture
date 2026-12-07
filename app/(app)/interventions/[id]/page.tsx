@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, CalendarPlus, FileText, Receipt, Repeat, Snowflake } from "lucide-react";
 
-import { listClients } from "@/lib/actions/clients";
+import { listClients, listDonneursOrdre } from "@/lib/actions/clients";
 import { getIntervention } from "@/lib/actions/interventions";
 import { listInterventionPhotos } from "@/lib/actions/intervention-photos";
 import { listInterventionSignatures } from "@/lib/actions/signatures";
@@ -36,13 +36,14 @@ export default async function EditInterventionPage(
   const { intervention, client, facture } = await getIntervention(params.id);
   if (!intervention) notFound();
 
-  const [clients, photos, signatures, cerfaDocs, profil, bons] = await Promise.all([
+  const [clients, photos, signatures, cerfaDocs, profil, bons, donneursOrdre] = await Promise.all([
     listClients(),
     listInterventionPhotos(params.id),
     listInterventionSignatures(params.id),
     listCerfaDocuments(params.id),
     getProfil(),
     listBonsIntervention(params.id),
+    listDonneursOrdre(),
   ]);
 
   const operateurNom =
@@ -182,7 +183,7 @@ export default async function EditInterventionPage(
           et la fiche fluides suivent. Sur PC, ordre inchangé. */}
       <div className="flex flex-col gap-6">
         <div className="max-md:order-3">
-          <InterventionForm clients={clients} intervention={intervention} />
+          <InterventionForm clients={clients} intervention={intervention} donneursOrdre={donneursOrdre} />
         </div>
 
         {client && (

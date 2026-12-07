@@ -816,6 +816,7 @@ export function AgendaCalendar({
       {/* PC : panneau « À facturer » — passées sans facture, tous mois, + RDV iPhone */}
       <AFacturerPanel
         items={data.aFacturer}
+        releves={data.releves}
         nbExternal={stats.nbExternalAFacturer}
         onRattacher={ouvrirRattacher}
         className="max-sm:hidden"
@@ -873,6 +874,7 @@ export function AgendaCalendar({
           onPlanifier={openQuickAdd}
           taches={taches}
           aFacturer={data.aFacturer}
+          releves={data.releves}
           nbExternalAFacturer={stats.nbExternalAFacturer}
           onVoirAFacturer={() => setAFacturerOuvert(true)}
         />
@@ -1264,6 +1266,7 @@ export function AgendaCalendar({
           <SheetTitle className="mb-3 text-base font-semibold">À facturer</SheetTitle>
           <AFacturerPanel
             items={data.aFacturer}
+            releves={data.releves}
             nbExternal={stats.nbExternalAFacturer}
             onRattacher={() => {
               setAFacturerOuvert(false);

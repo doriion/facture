@@ -62,9 +62,20 @@ export type AFacturerItem = {
   client_nom: string | null;
 };
 
+/** Interventions d'un donneur d'ordre qui attendent leur relevé mensuel. */
+export type ReleveEnAttente = {
+  donneur_id: string;
+  donneur_nom: string;
+  nb: number;
+  /** Date de la plus ancienne intervention non relevée. */
+  depuis: string;
+};
+
 export type AgendaData = {
   year: number;
   month: number; // 1-12
+  /** Par donneur d'ordre : combien d'interventions passées attendent le relevé. */
+  releves: ReleveEnAttente[];
   /** Évènements de la base (interventions, factures, devis, visites) sur la fenêtre. */
   events: AgendaEvent[];
   /**
@@ -98,7 +109,7 @@ const coordonnees = (c: ClientJoint | null) => ({
   client_adresse: c ? adresseClient(c) : null,
   client_telephone: c?.telephone ?? null,
 });
-const SELECT_CLIENT = "client:clients(nom, adresse_ligne1, adresse_ligne2, code_postal, ville, telephone)";
+const SELECT_CLIENT = "client:clients!client_id(nom, adresse_ligne1, adresse_ligne2, code_postal, ville, telephone)";
 
 /**
  * Évènements de la BASE (interventions, prestations facturées, devis
@@ -120,13 +131,13 @@ export async function getAgendaEvents(
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { year, month, events: [], aFacturer: [], fenetre };
+  if (!user) return { year, month, events: [], aFacturer: [], releves: [], fenetre };
 
   const ws = fenetre.debut;
   const we = fenetre.fin;
   const aujourdhui = aujourdhuiParis();
 
-  const [interventionsRes, facturesRes, devisRes, contratsRes, aFacturerRes] =
+  const [interventionsRes, facturesRes, devisRes, contratsRes, aFacturerRes, relevesRes] =
     await Promise.all([
       supabase
         .from("interventions")
@@ -165,16 +176,28 @@ export async function getAgendaEvents(
         .lte("prochaine_visite", we)
         .order("prochaine_visite", { ascending: true }),
       // Panneau « À facturer » : passées, sans facture, pas « rien à facturer »,
-      // tous mois confondus.
+      // tous mois confondus. Celles d'un donneur d'ordre n'y sont pas :
+      // elles partent sur le relevé mensuel (compteur à part).
       supabase
         .from("interventions")
-        .select("id, date_intervention, date_fin, description, type, client_id, client:clients(nom)")
+        .select("id, date_intervention, date_fin, description, type, client_id, client:clients!client_id(nom)")
         .is("facture_id", null)
         .is("supprime_le", null)
+        .is("donneur_ordre_id", null)
         .eq("a_facturer", true)
         .lte("date_intervention", aujourdhui)
         .order("date_intervention", { ascending: false })
         .limit(200),
+      supabase
+        .from("interventions")
+        .select("donneur_ordre_id, date_intervention")
+        .is("facture_id", null)
+        .is("supprime_le", null)
+        .not("donneur_ordre_id", "is", null)
+        .eq("a_facturer", true)
+        .lte("date_intervention", aujourdhui)
+        .order("date_intervention", { ascending: true })
+        .limit(1000),
     ]);
 
   const events: AgendaEvent[] = [];
@@ -335,7 +358,26 @@ export async function getAgendaEvents(
     client_nom: r.client?.nom ?? null,
   }));
 
-  return { year, month, events, aFacturer, fenetre };
+  // Noms des donneurs d'ordre en seconde requête (pas de jointure : la
+  // table clients est liée deux fois à interventions, client et donneur).
+  type ReleveRow = { donneur_ordre_id: string | null; date_intervention: string };
+  const parDonneur = new Map<string, ReleveEnAttente>();
+  for (const r of (relevesRes.data ?? []) as ReleveRow[]) {
+    if (!r.donneur_ordre_id) continue;
+    const existant = parDonneur.get(r.donneur_ordre_id);
+    if (existant) existant.nb += 1;
+    else parDonneur.set(r.donneur_ordre_id, { donneur_id: r.donneur_ordre_id, donneur_nom: "Donneur d'ordre", nb: 1, depuis: r.date_intervention });
+  }
+  if (parDonneur.size > 0) {
+    const { data: donneurs } = await supabase.from("clients").select("id, nom").in("id", [...parDonneur.keys()]);
+    for (const d of donneurs ?? []) {
+      const r = parDonneur.get(d.id);
+      if (r) r.donneur_nom = d.nom;
+    }
+  }
+  const releves = [...parDonneur.values()].sort((a, b) => b.nb - a.nb);
+
+  return { year, month, events, aFacturer, releves, fenetre };
 }
 
 /**

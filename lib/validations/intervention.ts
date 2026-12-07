@@ -39,6 +39,9 @@ export const interventionSchema = z.object({
     .nullable()
     .optional()
     .or(z.literal("")),
+  // Donneur d'ordre (société qui paie l'intervention au mois, par
+  // relevé) : null = le client est facturé directement.
+  donneur_ordre_id: z.string().uuid("Donneur d'ordre invalide.").nullable().optional().or(z.literal("")),
   date_intervention: z.string().min(1, "Date obligatoire."),
   date_fin: z.string().optional().or(z.literal("")),
   heure_debut: z.string().optional().or(z.literal("")),

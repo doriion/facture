@@ -37,6 +37,7 @@ function intervention(overrides: Partial<Intervention> = {}): Intervention {
     fluide_observations: "RAS",
     duree_minutes: null,
     facture_id: null,
+  donneur_ordre_id: null,
     a_facturer: true,
     serie_id: null,
     rappel_push_envoye_le: null,

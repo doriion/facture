@@ -121,7 +121,7 @@ export async function genererCerfaAction(
 
   const { data: interventionRaw } = await supabase
     .from("interventions")
-    .select("*, client:clients(*)")
+    .select("*, client:clients!client_id(*)")
     .eq("id", interventionId)
     .maybeSingle();
   if (!interventionRaw) {

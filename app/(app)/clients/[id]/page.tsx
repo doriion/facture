@@ -11,7 +11,7 @@ import {
   MessageSquare,
   Phone,
   ScrollText,
-  Wrench, Navigation, } from "lucide-react";
+  Wrench, Navigation, Receipt } from "lucide-react";
 
 import { getClient } from "@/lib/actions/clients";
 import { statutAffichageDevis } from "@/lib/validations/devis";
@@ -126,6 +126,14 @@ export default async function ClientDetailPage(
                 Planifier une intervention
               </Link>
             </Button>
+            {client.est_donneur_ordre && (
+              <Button variant="outline" asChild>
+                <Link href={`/factures/releve?donneur=${client.id}`}>
+                  <Receipt className="size-4" />
+                  Préparer le relevé
+                </Link>
+              </Button>
+            )}
             <Button variant="outline" asChild>
               <Link href={`/contrats/nouveau?client=${client.id}`}>
                 <ScrollText className="size-4" />
