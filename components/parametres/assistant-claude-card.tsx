@@ -21,19 +21,20 @@ const EXEMPLES = [
  * l'application) pour que l'assistant lise et agisse dans l'application
  * au nom de l'artisan, en langage naturel.
  */
-export function AssistantClaudeCard({ url }: { url: string | null }) {
-  const [copie, setCopie] = useState(false);
+export function AssistantClaudeCard({ url, urlPublique }: { url: string | null; urlPublique: string }) {
+  const [copie, setCopie] = useState<"publique" | "secrete" | null>(null);
   const [visible, setVisible] = useState(false);
 
-  async function copier() {
-    if (!url) return;
+  async function copier(quoi: "publique" | "secrete") {
+    const valeur = quoi === "publique" ? urlPublique : url;
+    if (!valeur) return;
     try {
-      await navigator.clipboard.writeText(url);
-      setCopie(true);
+      await navigator.clipboard.writeText(valeur);
+      setCopie(quoi);
       toast.success("Adresse copiée", { description: "Collez-la dans Claude → Paramètres → Connecteurs." });
-      setTimeout(() => setCopie(false), 2500);
+      setTimeout(() => setCopie(null), 2500);
     } catch {
-      toast.error("Copie impossible", { description: "Affichez l'adresse et copiez-la à la main." });
+      toast.error("Copie impossible", { description: "Sélectionnez l'adresse et copiez-la à la main." });
     }
   }
 
@@ -54,21 +55,18 @@ export function AssistantClaudeCard({ url }: { url: string | null }) {
         {url ? (
           <>
             <div className="space-y-2">
-              <p className="text-sm font-medium">1. Copiez cette adresse (elle est votre clé : ne la partagez pas)</p>
+              <p className="text-sm font-medium">1. Copiez l&apos;adresse du connecteur</p>
               <div className="flex items-center gap-2">
-                <code className="min-w-0 flex-1 truncate rounded-md border bg-muted px-3 py-2 text-xs">{visible ? url : masquee}</code>
-                <Button type="button" variant="outline" size="icon" onClick={() => setVisible((v) => !v)} aria-label={visible ? "Masquer" : "Afficher"}>
-                  {visible ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                </Button>
-                <Button type="button" variant="outline" size="icon" onClick={copier} aria-label="Copier l'adresse">
-                  {copie ? <Check className="size-4 text-green-600" /> : <Copy className="size-4" />}
+                <code className="min-w-0 flex-1 truncate rounded-md border bg-muted px-3 py-2 text-xs">{urlPublique}</code>
+                <Button type="button" variant="outline" size="icon" onClick={() => copier("publique")} aria-label="Copier l'adresse">
+                  {copie === "publique" ? <Check className="size-4 text-green-600" /> : <Copy className="size-4" />}
                 </Button>
               </div>
             </div>
             <div className="space-y-1 text-sm">
-              <p className="font-medium">2. Ajoutez-la dans Claude</p>
+              <p className="font-medium">2. Ajoutez-la dans Claude, puis autorisez</p>
               <p className="text-muted-foreground">
-                Sur claude.ai ou dans l&apos;application Claude : Paramètres → Connecteurs → « Ajouter un connecteur personnalisé » → nom « NG Gestion », collez l&apos;adresse, enregistrez. Puis activez-le dans une conversation (icône des outils).
+                Sur claude.ai ou dans l&apos;application Claude : Paramètres → Connecteurs → « Ajouter un connecteur personnalisé » → nom « NG Gestion », collez l&apos;adresse, enregistrez, puis « Connecter ». Claude vous ouvre NG Gestion : connectez-vous si besoin et appuyez sur « Autoriser ». Activez ensuite le connecteur dans une conversation (icône des outils).
               </p>
             </div>
             <div className="space-y-1 text-sm">
@@ -79,8 +77,23 @@ export function AssistantClaudeCard({ url }: { url: string | null }) {
                 ))}
               </ul>
             </div>
+            <details className="rounded-md border p-3 text-sm">
+              <summary className="cursor-pointer font-medium">Autre méthode : adresse secrète (sans connexion)</summary>
+              <div className="mt-2 space-y-2">
+                <p className="text-muted-foreground">Pour un outil qui ne sait pas se connecter (scripts, Claude Code). Cette adresse est votre clé : ne la partagez pas.</p>
+                <div className="flex items-center gap-2">
+                  <code className="min-w-0 flex-1 truncate rounded-md border bg-muted px-3 py-2 text-xs">{visible ? url : masquee}</code>
+                  <Button type="button" variant="outline" size="icon" onClick={() => setVisible((v) => !v)} aria-label={visible ? "Masquer" : "Afficher"}>
+                    {visible ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  </Button>
+                  <Button type="button" variant="outline" size="icon" onClick={() => copier("secrete")} aria-label="Copier l'adresse secrète">
+                    {copie === "secrete" ? <Check className="size-4 text-green-600" /> : <Copy className="size-4" />}
+                  </Button>
+                </div>
+              </div>
+            </details>
             <p className="text-xs text-muted-foreground">
-              Pour révoquer l&apos;accès : définissez une nouvelle valeur à la variable MCP_TOKEN dans Vercel (ou régénérez la clé service Supabase), l&apos;ancienne adresse cesse de fonctionner.
+              Retirer l&apos;accès : dans Claude, Paramètres → Connecteurs → NG Gestion → déconnecter. Pour tout révoquer d&apos;un coup : définissez une nouvelle valeur à la variable MCP_TOKEN dans Vercel.
             </p>
           </>
         ) : (

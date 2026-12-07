@@ -81,6 +81,23 @@ describe("accès sans session", () => {
     expect(backup.status).toBe(401);
   });
 
+  it("la découverte OAuth du connecteur est publique et cohérente", async () => {
+    const serveur = await reponse("/.well-known/oauth-authorization-server");
+    expect(serveur.status).toBe(200);
+    const meta = (await serveur.json()) as Record<string, unknown>;
+    expect(String(meta.authorization_endpoint)).toMatch(/\/oauth\/authorize$/);
+    expect(String(meta.token_endpoint)).toMatch(/\/api\/oauth\/token$/);
+    expect(String(meta.registration_endpoint)).toMatch(/\/api\/oauth\/register$/);
+    expect(meta.code_challenge_methods_supported).toEqual(["S256"]);
+    const ressource = await reponse("/.well-known/oauth-protected-resource");
+    expect(ressource.status).toBe(200);
+    expect(String(((await ressource.json()) as { resource: string }).resource)).toMatch(/\/api\/mcp$/);
+    // L'écran d'autorisation, lui, exige la session.
+    const autoriser = await reponse("/oauth/authorize?client_id=x");
+    expect(autoriser.status).toBe(307);
+    expect(autoriser.headers.get("location")).toContain("/login?next=%2Foauth%2Fauthorize");
+  });
+
   it("le connecteur Claude refuse sans jeton valable (jamais de redirection)", async () => {
     // Sans clé service ni MCP_TOKEN (cas du CI) : 503 « non configuré » ;
     // configuré : 401 sur un mauvais jeton. Jamais 200, jamais /login.
