@@ -62,7 +62,9 @@ export async function middleware(request: NextRequest) {
   // - /api/public/… : les routes serveur de ce même parcours ;
   // - /api/cron/… : tâches planifiées appelées SANS session (Vercel
   //   Cron, pg_cron) — chaque route vérifie elle-même son secret
-  //   (Authorization: Bearer …) et refuse tout le reste.
+  //   (Authorization: Bearer …) et refuse tout le reste ;
+  // - /api/mcp… : connecteur Claude, protégé par son jeton (URL secrète
+  //   ou Bearer), vérifié dans la route.
   const isPublicPage =
     path === "/login" ||
     path.startsWith("/login/") ||
@@ -72,7 +74,9 @@ export async function middleware(request: NextRequest) {
     path.startsWith("/d/") ||
     path.startsWith("/f/") ||
     path.startsWith("/api/public/") ||
-    path.startsWith("/api/cron/");
+    path.startsWith("/api/cron/") ||
+    path === "/api/mcp" ||
+    path.startsWith("/api/mcp/");
 
   if (!user && !isPublicPage) {
     // Navigation directe vers une route API (PDF ouvert dans un onglet,

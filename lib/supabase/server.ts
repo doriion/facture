@@ -1,10 +1,12 @@
 import { cache } from "react";
 import { createServerClient } from "@supabase/ssr";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 
 import type { Database } from "@/types/database";
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabase/config";
 import { memoriserGetUser } from "@/lib/supabase/memo-get-user";
+import { sessionMcpCourante } from "@/lib/mcp/contexte";
 
 /**
  * Client Supabase côté serveur (RSC, route handlers, server actions).
@@ -21,6 +23,21 @@ import { memoriserGetUser } from "@/lib/supabase/memo-get-user";
  * coup dans la même requête (elles redirigent).
  */
 export const createClient = cache(async () => {
+  // Requête du connecteur Claude (lib/mcp) : pas de cookies, la session
+  // du propriétaire est portée par le contexte. Client en mémoire,
+  // mêmes droits (RLS) que l'artisan connecté, rien n'est écrit dans la
+  // réponse.
+  const sessionMcp = sessionMcpCourante();
+  if (sessionMcp) {
+    const clientMcp = createSupabaseClient<Database>(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      global: { headers: { Authorization: `Bearer ${sessionMcp.access_token}` } },
+    });
+    await clientMcp.auth.setSession({ access_token: sessionMcp.access_token, refresh_token: sessionMcp.refresh_token });
+    clientMcp.auth.getUser = memoriserGetUser(clientMcp.auth.getUser.bind(clientMcp.auth));
+    return clientMcp;
+  }
+
   // Next 15+ : cookies() est asynchrone ; createClient l'est donc
   // aussi (`await createClient()`), prêt pour Next 16.
   const cookieStore = await cookies();

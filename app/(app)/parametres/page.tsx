@@ -15,6 +15,8 @@ import { normaliserHoraires } from "@/lib/horaires-visites";
 import { RappelsPushCard } from "@/components/parametres/rappels-push-card";
 import { OngletsMobileCard } from "@/components/parametres/onglets-mobile-card";
 import { DoubleAuthentificationCard } from "@/components/parametres/double-authentification-card";
+import { AssistantClaudeCard } from "@/components/parametres/assistant-claude-card";
+import { urlConnecteurMcp } from "@/lib/mcp/config";
 import { etatMfa } from "@/lib/actions/mfa";
 import { normalizeCouleurs } from "@/lib/agenda-colors";
 import {
@@ -39,7 +41,7 @@ export const metadata = { title: "Paramètres — NG Gestion" };
 export default async function ParametresPage() {
   // Tout en parallèle : six allers-retours en série faisaient
   // attendre la page plusieurs secondes sur réseau mobile.
-  const [profil, bareme, baremeEntretien, journal, appareilsPush, mfa] =
+  const [profil, bareme, baremeEntretien, journal, appareilsPush, mfa, urlMcp] =
     await Promise.all([
       getProfil(),
       getBaremeCotisations(),
@@ -47,6 +49,7 @@ export default async function ParametresPage() {
       getJournalTaches(),
       listAppareilsPush(),
       etatMfa(),
+      urlConnecteurMcp(),
     ]);
   const logoUrl = await getLogoUrl(profil?.logo_url);
   const reglagesPush = {
@@ -101,6 +104,8 @@ export default async function ParametresPage() {
       </Card>
 
       <DoubleAuthentificationCard etat={mfa} />
+
+      <AssistantClaudeCard url={urlMcp} />
 
       <CalendarSyncCard initialToken={profil?.calendar_token ?? null} />
 
