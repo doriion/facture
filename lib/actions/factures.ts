@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { createClient } from "@/lib/supabase/server";
-import { completerPrixAchatCatalogue } from "@/lib/catalogue-sync";
+import { completerPrixAchatCatalogue, completerPrixAchatLignes } from "@/lib/catalogue-sync";
 import { motifIlike } from "@/lib/postgrest";
 import { aujourdhuiParis } from "@/lib/dates";
 import { ajouterJours } from "@/lib/agenda-vues";
@@ -224,6 +224,9 @@ export async function createFactureAction(
     };
   }
 
+  // Lignes tapées à la main sans prix d'achat : repris du catalogue quand
+  // la désignation y correspond (marges justes sans ressaisie).
+  await completerPrixAchatLignes(supabase, v.lignes).catch(() => 0);
   const lignesPayload = v.lignes.map((l, idx) => ({
     user_id: user.id,
     facture_id: facture.id,

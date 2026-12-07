@@ -63,10 +63,15 @@ export function filtrerFactures<T extends DocumentFiltrable>(
 }
 
 /** Devis : « expire » = envoyé dont la validité est dépassée, « envoye » = encore valable. */
+/**
+ * Sans filtre de statut, les devis EXPIRÉS sont masqués : ils encombraient
+ * la liste (21 sur 26 « envoyés » un jour donné) sans rien à faire dessus.
+ * Le filtre « Expiré » (ou le lien « voir les expirés ») les ramène.
+ */
 export function filtrerDevis<T extends DocumentFiltrable>(devis: T[], f: FiltresDocuments): T[] {
   return devis.filter(
     (x) =>
-      (TOUS(f.statut) || x.statut_affichage === f.statut) &&
+      (TOUS(f.statut) ? x.statut_affichage !== "expire" : x.statut_affichage === f.statut) &&
       (TOUS(f.type) || x.type_activite === f.type) &&
       contient([x.numero, x.notes, x.client?.nom], f.search ?? ""),
   );
@@ -154,4 +159,9 @@ export function filtrerProduits<T extends ProduitFiltrable>(
     if (f.search && !contient([p.designation, p.description], f.search)) return false;
     return true;
   });
+}
+
+/** Nombre de devis expirés (masqués par défaut), pour le lien « voir les expirés ». */
+export function nbDevisExpires<T extends { statut_affichage: string }>(devis: T[]): number {
+  return devis.filter((d) => d.statut_affichage === "expire").length;
 }

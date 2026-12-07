@@ -7,6 +7,7 @@ import {
   filtrerFactures,
   filtrerInterventions,
   parametresFiltres,
+  nbDevisExpires,
 } from "./filtres-listes";
 
 describe("contient (recherche sans casse ni accents, tous les mots)", () => {
@@ -110,5 +111,22 @@ describe("filtrerProduits", () => {
     const { filtrerProduits } = await import("./filtres-listes");
     expect(filtrerProduits(produits, { categorie: "toutes" })).toHaveLength(2);
     expect(filtrerProduits(produits, { categorie: "entretien" })).toHaveLength(1);
+  });
+});
+
+describe("devis expirés masqués par défaut", () => {
+  const devis = [
+    { numero: "D-1", statut_affichage: "envoye", type_activite: null, client: null },
+    { numero: "D-2", statut_affichage: "expire", type_activite: null, client: null },
+    { numero: "D-3", statut_affichage: "accepte", type_activite: null, client: null },
+  ];
+  it("sans filtre : les expirés n'apparaissent pas, mais sont comptés", () => {
+    expect(filtrerDevis(devis, { search: "", statut: "", type: "" }).map((d) => d.numero)).toEqual(["D-1", "D-3"]);
+    expect(filtrerDevis(devis, { search: "", statut: "tous", type: "" }).map((d) => d.numero)).toEqual(["D-1", "D-3"]);
+    expect(nbDevisExpires(devis)).toBe(1);
+  });
+  it("le filtre « expire » les ramène, la recherche aussi quand il est posé", () => {
+    expect(filtrerDevis(devis, { search: "", statut: "expire", type: "" }).map((d) => d.numero)).toEqual(["D-2"]);
+    expect(filtrerDevis(devis, { search: "D-2", statut: "expire", type: "" })).toHaveLength(1);
   });
 });

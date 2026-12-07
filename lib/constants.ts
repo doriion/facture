@@ -28,6 +28,8 @@ export type NavItem = {
   description?: string;
   /** Écran pensé pour le téléphone : absent de la barre latérale (PC). */
   mobileSeulement?: boolean;
+  /** Écran occasionnel : rangé sous « Plus » dans la barre latérale (PC). */
+  secondaire?: boolean;
 };
 
 /**
@@ -44,6 +46,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     href: "/dashboard",
+    secondaire: true,
     label: "Tableau de bord",
     icon: LayoutDashboard,
   },
@@ -79,6 +82,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     href: "/produits",
+    secondaire: true,
     label: "Catalogue",
     icon: Package,
     description: "Prestations et tarifs",
@@ -91,30 +95,35 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     href: "/fiches-gaz",
+    secondaire: true,
     label: "Fiches gaz",
     icon: Snowflake,
     description: "CERFA 15497 et bons de réception, signature du client",
   },
   {
     href: "/contrats",
+    secondaire: true,
     label: "Contrats d'entretien",
     icon: ScrollText,
     description: "Contrats signés en ligne et calculateur",
   },
   {
     href: "/maintenance",
+    secondaire: true,
     label: "Échéancier des visites",
     icon: CalendarClock,
     description: "Prochaines visites d'entretien à planifier",
   },
   {
     href: "/exports",
+    secondaire: true,
     label: "Export URSSAF",
     icon: FileSpreadsheet,
     description: "CSV trimestriel pour déclaration",
   },
   {
     href: "/marges",
+    secondaire: true,
     label: "Marges",
     icon: TrendingUp,
     description: "Par chantier et par mois (interne)",

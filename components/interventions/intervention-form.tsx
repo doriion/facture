@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ChevronDown, ChevronUp, Loader2, Save, Wrench } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronUp, Loader2, Save, Wrench } from "lucide-react";
 import { toast } from "sonner";
 
 import { aujourdhuiParis } from "@/lib/dates";
@@ -101,6 +101,14 @@ export function InterventionForm({
   const [submitting, setSubmitting] = useState(false);
   const isEdit = !!intervention;
   const base = intervention ?? prefill;
+  // Saisie EXPRESS par défaut : qui, quand, quoi. Équipement et fluides
+  // (clim/PAC) restent repliés, sauf s'ils sont déjà renseignés ou si on
+  // arrive sur le bloc fluide (#bloc-fluide).
+  const [details, setDetails] = useState(() => {
+    if (typeof window !== "undefined" && window.location.hash === "#bloc-fluide") return true;
+    const i = intervention;
+    return Boolean(i && (i.equipement_marque || i.equipement_modele || i.equipement_num_serie || i.fluide_frigo_type || i.fluide_charge_totale_kg || i.etancheite_controle !== null || i.fluide_observations));
+  });
 
   // Heure de Paris : à 0 h 30, la date UTC du téléphone était la veille.
   const today = aujourdhuiParis();
@@ -425,6 +433,15 @@ export function InterventionForm({
         </CardContent>
       </Card>
 
+      {!details && (
+        <Button type="button" variant="outline" className="w-full justify-start" onClick={() => setDetails(true)}>
+          <ChevronRight className="size-4" />
+          Plus de détails : équipement, fluides frigorigènes (clim / PAC)
+        </Button>
+      )}
+
+      {details && (
+      <>
       <Card>
         <CardHeader>
           <CardTitle>Équipement intervenu</CardTitle>
@@ -705,6 +722,8 @@ export function InterventionForm({
         </CardContent>
         )}
       </Card>
+      </>
+      )}
 
       <Card>
         <CardHeader>

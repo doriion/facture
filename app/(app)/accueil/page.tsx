@@ -1,5 +1,6 @@
 import { aujourdhuiParis } from "@/lib/dates";
 import { TuilesAccueil } from "@/components/accueil/tuiles-accueil";
+import { PushBanniere } from "@/components/push-banniere";
 
 export const metadata = { title: "Accueil — NG Gestion" };
 
@@ -10,5 +11,12 @@ export const metadata = { title: "Accueil — NG Gestion" };
  * worker et s'affiche instantanément à l'ouverture de l'app.
  */
 export default function AccueilPage() {
-  return <TuilesAccueil dateDuJour={aujourdhuiParis()} />;
+  return (
+    <div className="space-y-4">
+      {/* Tant que ce téléphone n'est pas abonné, les rappels et le récap du
+          matin ne lui parviennent pas : proposé ici sans « plus tard ». */}
+      <PushBanniere persistante />
+      <TuilesAccueil dateDuJour={aujourdhuiParis()} />
+    </div>
+  );
 }
