@@ -27,6 +27,7 @@ export type LigneMargeFacture = LigneMargeable & {
     total_ht: number;
     client: { nom: string } | null;
     facture_parent_id?: string | null;
+    type_activite?: string | null;
   } | null;
 };
 
@@ -35,6 +36,7 @@ export type MargeChantier = {
   numero: string;
   date_emission: string;
   client_nom: string | null;
+  type_activite: string | null;
   avoir: boolean;
   /** Facture de référence ventilée en acompte(s) + solde : comptée une fois, via ses lignes. */
   ventilee: boolean;
@@ -97,6 +99,7 @@ export function margesParChantier(lignes: LigneMargeFacture[]): MargeChantier[] 
         numero: facture.numero,
         date_emission: facture.date_emission,
         client_nom: facture.client?.nom ?? null,
+        type_activite: facture.type_activite ?? null,
         avoir,
         ventilee: parentsVentiles.has(facture.id),
         totalHt: signe * r.totalHt,
@@ -160,4 +163,49 @@ export function totalMarges(mois: MargeMois[]): Omit<MargeMois, "mois"> {
     margeEuros: arrondi(t.margeEuros),
     margePct: t.totalHt === 0 ? null : arrondi((t.margeEuros / t.totalHt) * 100),
   };
+}
+
+export type MargeActivite = {
+  type_activite: string;
+  nbFactures: number;
+  totalHt: number;
+  coutRenseigne: number;
+  margeEuros: number;
+  margePct: number | null;
+  /** Heures d'intervention rattachées aux factures (0 si inconnues). */
+  heures: number;
+  /** Marge par heure passée, null sans heures connues. */
+  margeParHeure: number | null;
+  nbLignesSansPa: number;
+};
+
+/**
+ * Par type d'activité (clim, plomberie, entretien…) : ce qui rapporte
+ * vraiment, par euro facturé et par heure passée quand les interventions
+ * rattachées portent une durée. Trié par marge décroissante.
+ */
+export function margesParActivite(chantiers: MargeChantier[], heuresParFacture: Map<string, number> = new Map()): MargeActivite[] {
+  const par = new Map<string, MargeActivite>();
+  for (const c of chantiers) {
+    const cle = c.type_activite ?? "autre";
+    const a = par.get(cle) ?? { type_activite: cle, nbFactures: 0, totalHt: 0, coutRenseigne: 0, margeEuros: 0, margePct: null, heures: 0, margeParHeure: null, nbLignesSansPa: 0 };
+    a.nbFactures += 1;
+    a.totalHt += c.totalHt;
+    a.coutRenseigne += c.coutRenseigne;
+    a.margeEuros += c.margeEuros;
+    a.heures += heuresParFacture.get(c.id) ?? 0;
+    a.nbLignesSansPa += c.nbLignesSansPa;
+    par.set(cle, a);
+  }
+  return Array.from(par.values())
+    .map((a) => ({
+      ...a,
+      totalHt: arrondi(a.totalHt),
+      coutRenseigne: arrondi(a.coutRenseigne),
+      margeEuros: arrondi(a.margeEuros),
+      heures: Math.round(a.heures * 10) / 10,
+      margePct: a.totalHt === 0 ? null : arrondi((a.margeEuros / a.totalHt) * 100),
+      margeParHeure: a.heures > 0 ? arrondi(a.margeEuros / a.heures) : null,
+    }))
+    .sort((x, y) => y.margeEuros - x.margeEuros);
 }

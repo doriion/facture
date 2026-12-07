@@ -4,10 +4,11 @@ import { revalidatePath } from "next/cache";
 
 import { createClient } from "@/lib/supabase/server";
 import { completerPrixAchatCatalogue, completerPrixAchatLignes } from "@/lib/catalogue-sync";
+import { creerFactureAcompte } from "@/lib/documents/conversion";
 import { motifIlike } from "@/lib/postgrest";
 import { aujourdhuiParis } from "@/lib/dates";
 import { ajouterJours } from "@/lib/agenda-vues";
-import { formatDateFr, formatEuros } from "@/lib/format";
+import { formatDateFr } from "@/lib/format";
 import {
   estFactureVentilee,
   estModeAvoir,
@@ -697,145 +698,13 @@ export async function createAcompteAction(
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, error: "Non authentifié." };
 
-  const { data: parent } = await supabase
-    .from("factures")
-    .select("*")
-    .eq("id", parentId)
-    .maybeSingle();
-  if (!parent) return { ok: false, error: "Facture parent introuvable." };
-  if (parent.type_facture !== "normale") {
-    return {
-      ok: false,
-      error: "Un acompte ne peut être créé que depuis une facture normale.",
-    };
-  }
-  if (parent.statut === "annulee") {
-    return { ok: false, error: "La facture d'origine est annulée." };
-  }
-
-  // Toutes les vérifications AVANT de consommer un numéro : une valeur
-  // non numérique (« 33,5 » lu avec Number, champ vide) passait les
-  // gardes et brûlait un numéro sur un insert qui échouait ensuite.
-  let montant: number;
-  let pct: number | null = null;
-  if (options.pourcentage !== undefined) {
-    if (
-      !Number.isFinite(options.pourcentage) ||
-      options.pourcentage <= 0 ||
-      options.pourcentage > 100
-    ) {
-      return { ok: false, error: "Pourcentage invalide : entre 0 et 100." };
-    }
-    pct = options.pourcentage;
-    montant =
-      Math.round(Number(parent.total_ht) * (options.pourcentage / 100) * 100) /
-      100;
-  } else if (options.montant !== undefined) {
-    if (
-      !Number.isFinite(options.montant) ||
-      options.montant <= 0 ||
-      options.montant >= Number(parent.total_ht)
-    ) {
-      return { ok: false, error: "Montant invalide (doit être < total parent)." };
-    }
-    montant = Math.round(options.montant * 100) / 100;
-  } else {
-    return { ok: false, error: "Pourcentage ou montant requis." };
-  }
-
-  // Acomptes déjà émis : le cumul ne dépasse pas le total, et plus
-  // d'acompte une fois le solde facturé.
-  const [{ data: enfants }, { data: lignesParent }] = await Promise.all([
-    supabase
-      .from("factures")
-      .select("total_ht, type_facture")
-      .eq("facture_parent_id", parentId)
-      .neq("statut", "annulee"),
-    supabase
-      .from("factures_lignes")
-      .select("total_ht, nature_fiscale")
-      .eq("facture_id", parentId),
-  ]);
-  if ((enfants ?? []).some((e) => e.type_facture === "solde")) {
-    return { ok: false, error: "Le solde est déjà facturé : plus d'acompte possible." };
-  }
-  const totalAcomptes = (enfants ?? [])
-    .filter((e) => e.type_facture === "acompte")
-    .reduce((s, e) => s + Number(e.total_ht), 0);
-  if (totalAcomptes + montant > Number(parent.total_ht) + 0.005) {
-    return {
-      ok: false,
-      error: `Les acomptes dépasseraient le total : ${formatEuros(totalAcomptes)} déjà facturés sur ${formatEuros(Number(parent.total_ht))}.`,
-    };
-  }
-
-  // Numéro
-  const { data: numero, error: numeroErr } = await supabase.rpc(
-    "next_document_number",
-    { p_type: "facture" },
-  );
-  if (numeroErr || !numero) {
-    return { ok: false, error: numeroErr?.message ?? "Échec numérotation." };
-  }
-
-  const today = aujourdhuiParis();
-  // Échéance calculée sur la date d'émission (heure de Paris), pas sur
-  // l'horloge UTC : entre 0 h et 2 h, elle tombait à J+29.
-  const echeance = ajouterJours(today, 30);
-
-  const { data: facture, error: insertErr } = await supabase
-    .from("factures")
-    .insert({
-      user_id: user.id,
-      numero,
-      client_id: parent.client_id,
-      date_emission: today,
-      date_echeance: echeance,
-      type_activite: parent.type_activite,
-      statut: "brouillon",
-      total_ht: montant,
-      type_facture: "acompte",
-      facture_parent_id: parent.id,
-      pourcentage_acompte: pct,
-      conditions_paiement: parent.conditions_paiement,
-      equipement_info: parent.equipement_info,
-      aides_financieres: parent.aides_financieres,
-    })
-    .select("id, numero")
-    .single();
-
-  if (insertErr || !facture) {
-    return { ok: false, error: insertErr?.message ?? "Échec création." };
-  }
-
-  const designation = pct
-    ? `Acompte de ${pct}% sur facture ${parent.numero}`
-    : `Acompte sur facture ${parent.numero}`;
-  // Ligne posée par la RPC (transaction) et contrôlée : un échec ne
-  // laisse plus une facture numérotée sans ligne. Nature fiscale
-  // majoritaire du parent : un acompte sur une vente de matériel n'est
-  // pas déclaré à l'URSSAF comme une prestation.
-  const remplacement = await remplacerLignesDocument(supabase, "facture", facture.id, user.id, [
-    {
-      ordre: 0,
-      designation,
-      nature_fiscale: natureMajoritaire(lignesParent ?? []),
-      type: "ligne",
-      quantite: 1,
-      prix_unitaire_ht: montant,
-      prix_achat_ttc_unitaire: null,
-      fournisseur: null,
-      total_ht: montant,
-    },
-  ]);
-  if (!remplacement.ok) {
-    await supabase.from("factures").delete().eq("id", facture.id);
-    return { ok: false, error: remplacement.error };
-  }
+  // Logique partagée avec l'acompte automatique à la signature en ligne.
+  const res = await creerFactureAcompte(supabase, user.id, parentId, options);
+  if (!res.ok) return res;
 
   revalidatePath("/factures");
   revalidatePath(`/factures/${parentId}`);
-  return { ok: true, data: { factureId: facture.id, numero: facture.numero } };
+  return { ok: true, data: { factureId: res.data.factureId, numero: res.data.numero } };
 }
 
 /**

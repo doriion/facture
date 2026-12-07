@@ -74,7 +74,7 @@ export function ClotureIssue({
       return;
     }
     setPending("facturer");
-    const res = await appelerAction(() => facturerInterventionAction(interventionId, { source: p.source, devisId: p.devisId, lignes: p.lignes, envoyer: envoyer && Boolean(clientEmail) }));
+    const res = await appelerAction(() => facturerInterventionAction(interventionId, { source: p.source, devisId: p.devisId, parentId: p.parentId, lignes: p.lignes, envoyer: envoyer && Boolean(clientEmail) }));
     setPending(null);
     if (!res.ok) {
       toast.error("Facturation impossible", { description: res.error });

@@ -9,6 +9,8 @@ import { jobChatel } from "@/lib/cron/jobs/chatel";
 import { jobEmailTaches } from "@/lib/cron/jobs/taches";
 import { jobVisitesSuivi } from "@/lib/cron/jobs/visites-suivi";
 import { jobRecapMatin } from "@/lib/cron/jobs/recap-matin";
+import { jobRelancesDevis } from "@/lib/cron/jobs/relances-devis";
+import { jobReleveMensuel } from "@/lib/cron/jobs/releve-mensuel";
 
 /**
  * Registre des tâches orchestrées par /api/cron/quotidien (UN SEUL
@@ -18,6 +20,7 @@ import { jobRecapMatin } from "@/lib/cron/jobs/recap-matin";
 export const JOBS: JobDef[] = [
   jobSauvegarde,
   jobRelances,
+  jobRelancesDevis,
   jobRappels,
   // Relances / alertes / rappel de la veille : après les propositions du jour.
   jobVisitesSuivi,
@@ -26,6 +29,9 @@ export const JOBS: JobDef[] = [
   // contrat au terme dépassé resterait invisible pour l'avis suivant.
   jobReconduction,
   jobChatel,
+  // Début de mois : tâche « Préparer le relevé » par donneur d'ordre,
+  // avant l'e-mail des tâches et le récap qui la reprennent.
+  jobReleveMensuel,
   jobEmailTaches,
   // Récap du matin en dernier : il compte ce que les jobs du jour ont
   // laissé à faire.

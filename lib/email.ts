@@ -362,6 +362,8 @@ export function buildDevisSigneArtisanEmail(args: {
   dateSignatureText: string;
   totalText: string;
   acompteText?: string | null;
+  /** Facture d'acompte créée automatiquement : « Facture d'acompte F-… créée en brouillon… ». */
+  acompteInfo?: string | null;
   lienFiche: string;
 }): { subject: string; html: string; text: string } {
   const subject = `Devis ${args.numero} signé en ligne par ${args.signataireNom}`;
@@ -379,11 +381,14 @@ export function buildDevisSigneArtisanEmail(args: {
     salutation: "Bonjour,",
     paragraphes: [
       `${args.signataireNom} vient de signer le devis ${args.numero} « bon pour accord » en ligne. Le devis est passé en « Accepté » ; l'exemplaire signé est joint, le client l'a reçu aussi.`,
+      ...(args.acompteInfo ? [args.acompteInfo] : []),
     ],
     resume,
-    conclusion: args.acompteText
-      ? "Prochaine étape : surveiller l'acompte, puis planifier l'intervention et prévenir le client de la date."
-      : "Prochaine étape : planifier l'intervention et prévenir le client de la date.",
+    conclusion: args.acompteInfo
+      ? "Prochaine étape : envoyer la facture d'acompte (un tap depuis sa fiche), puis planifier l'intervention et prévenir le client de la date."
+      : args.acompteText
+        ? "Prochaine étape : surveiller l'acompte, puis planifier l'intervention et prévenir le client de la date."
+        : "Prochaine étape : planifier l'intervention et prévenir le client de la date.",
     signature: { nom: NOM_APPLICATION },
   });
 }

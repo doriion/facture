@@ -139,6 +139,7 @@ export function creerServeurMcp(): McpServer {
             nb_interventions_a_facturer: fil.nbAFacturer,
             devis_a_facturer: fil.devisAFacturer.map((d) => ({ numero: d.numero, client: d.client_nom, total_ht: d.total_ht })),
             devis_a_relancer: fil.devisARelancer.map((d) => ({ numero: d.numero, client: d.client_nom, total_ht: d.total_ht, jours_sans_reponse: d.joursSansReponse })),
+            acomptes_a_envoyer: fil.acomptesAEnvoyer.map((a) => ({ numero: a.numero, client: a.client_nom, total_ht: a.total_ht, sur_facture: a.parent_numero })),
             releves_a_preparer: fil.releves.map((r) => ({ donneur_ordre: r.donneur_nom, nb_interventions: r.nb, depuis: r.depuis })),
             factures_en_retard: retards.factures.map((f) => ({ numero: f.numero, client: f.client_nom, total_ht: f.total_ht, jours_retard: f.joursRetard, echeance: f.date_echeance })),
           }),

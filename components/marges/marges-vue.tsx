@@ -5,6 +5,7 @@ import type { MargesAnnee } from "@/lib/actions/marges";
 import type { MargeChantier, MargeMois } from "@/lib/marges-agregats";
 import { formatDateFr, formatEuros } from "@/lib/format";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { LABELS_TYPE_ACTIVITE } from "@/lib/legal-text";
 import {
   Table,
   TableBody,
@@ -31,7 +32,7 @@ function couleurMarge(v: number): string {
 
 /** Indicateurs de l'année, tableau des mois (cartes sur téléphone), liste des chantiers. */
 export function MargesVue({ marges }: { marges: MargesAnnee }) {
-  const { total, mois, chantiers } = marges;
+  const { total, mois, chantiers, activites } = marges;
 
   return (
     <div className="space-y-6">
@@ -53,6 +54,34 @@ export function MargesVue({ marges }: { marges: MargesAnnee }) {
           ou matériel dont le coût n&apos;a pas été saisi) : la marge est calculée sans rien déduire pour elles.
         </p>
       )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Par activité</CardTitle>
+          <CardDescription>Ce qui rapporte vraiment : marge par activité, et par heure passée quand les interventions rattachées aux factures ont une durée.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {activites.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Aucune facture émise cette année.</p>
+          ) : (
+            <ul className="divide-y">
+              {activites.map((a) => (
+                <li key={a.type_activite} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2 text-sm">
+                  <span className="min-w-40 flex-1 font-medium">
+                    {LABELS_TYPE_ACTIVITE[a.type_activite as keyof typeof LABELS_TYPE_ACTIVITE] ?? a.type_activite}
+                    <span className="ml-1 text-xs font-normal text-muted-foreground">{a.nbFactures} facture{a.nbFactures > 1 ? "s" : ""}</span>
+                  </span>
+                  <span className="tabular-nums text-muted-foreground">{formatEuros(a.totalHt)} facturé</span>
+                  <span className={`font-semibold tabular-nums ${couleurMarge(a.margeEuros)}`}>
+                    {formatEuros(a.margeEuros)} <span className="text-xs font-normal">({pct(a.margePct)})</span>
+                  </span>
+                  <span className="tabular-nums text-muted-foreground">{a.heures > 0 ? `${a.heures} h · ${formatEuros(a.margeParHeure ?? 0)}/h` : "heures inconnues"}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

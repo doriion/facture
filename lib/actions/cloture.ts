@@ -6,11 +6,11 @@ import { createClient } from "@/lib/supabase/server";
 import { aujourdhuiParis } from "@/lib/dates";
 import { ajouterJours } from "@/lib/agenda-vues";
 import { getBaremeEntretien } from "@/lib/actions/bareme-entretien";
-import { createFactureAction } from "@/lib/actions/factures";
+import { createFactureAction, createSoldeAction } from "@/lib/actions/factures";
 import { convertirDevisEnFactureAction } from "@/lib/actions/devis";
 import { envoyerFactureParEmailAction } from "@/lib/actions/emails";
 import { mapInterventionTypeToActivite } from "@/lib/facture-prefill";
-import { propositionsFacturation, type LigneProposee, type PropositionFacturation } from "@/lib/cloture-intervention";
+import { propositionsFacturation, type LigneProposee, type PropositionFacturation, type SoldePourCloture } from "@/lib/cloture-intervention";
 import type { PrestationCatalogue } from "@/lib/catalogue-recherche";
 import type { FactureFormInput } from "@/lib/validations/facture";
 
@@ -29,12 +29,13 @@ export async function propositionsClotureAction(interventionId: string): Promise
   const { client, ...intervention } = it as Row;
   if (intervention.facture_id) return { ok: false, error: "Cette intervention est déjà facturée." };
 
-  const [devisRes, produitsRes, bareme] = await Promise.all([
+  const [devisRes, produitsRes, bareme, soldes] = await Promise.all([
     client
       ? supabase.from("devis").select("id, numero, total_ht, lignes:devis_lignes(designation, quantite, prix_unitaire_ht, prix_achat_ttc_unitaire, fournisseur, nature_fiscale, type, ordre)").eq("client_id", client.id).eq("est_modele", false).eq("statut", "accepte").is("facture_id", null).order("date_emission", { ascending: false })
       : Promise.resolve({ data: [] as never[] }),
     supabase.from("produits_services").select("id, designation, description, prix_ht, prix_achat_ttc, fournisseur, nature_fiscale, actif").eq("actif", true),
     getBaremeEntretien().catch(() => null),
+    client ? soldesEnAttente(supabase, client.id) : Promise.resolve([]),
   ]);
   type DevisRow = { id: string; numero: string; total_ht: number; lignes: Array<{ designation: string; quantite: number; prix_unitaire_ht: number; prix_achat_ttc_unitaire: number | null; fournisseur: string | null; nature_fiscale: string | null; type: string | null; ordre: number }> };
   const devisAcceptes = ((devisRes.data ?? []) as unknown as DevisRow[]).map((d) => ({ ...d, lignes: [...d.lignes].sort((a, b) => a.ordre - b.ordre) }));
@@ -43,6 +44,7 @@ export async function propositionsClotureAction(interventionId: string): Promise
     devisAcceptes,
     catalogue: (produitsRes.data ?? []) as unknown as PrestationCatalogue[],
     bareme,
+    soldes,
   });
   const { isEmailConfigured } = await import("@/lib/email");
   return { ok: true, data: { propositions, clientEmail: client?.email ?? null, emailConfigure: isEmailConfigured() } };
@@ -57,7 +59,7 @@ export async function propositionsClotureAction(interventionId: string): Promise
  */
 export async function facturerInterventionAction(
   interventionId: string,
-  choix: { source: PropositionFacturation["source"]; devisId?: string; lignes: LigneProposee[]; envoyer: boolean },
+  choix: { source: PropositionFacturation["source"]; devisId?: string; parentId?: string; lignes: LigneProposee[]; envoyer: boolean },
 ): Promise<ActionResult<{ factureId: string; numero: string; envoyee: boolean; avertissement: string | null }>> {
   const supabase = await createClient();
   const { data: it } = await supabase.from("interventions").select("*").eq("id", interventionId).maybeSingle();
@@ -67,7 +69,13 @@ export async function facturerInterventionAction(
 
   let factureId: string;
   let numero: string;
-  if (choix.source === "devis" && choix.devisId) {
+  if (choix.source === "solde" && choix.parentId) {
+    const res = await createSoldeAction(choix.parentId);
+    if (!res.ok) return res;
+    factureId = res.data.factureId;
+    numero = res.data.numero;
+    await supabase.from("interventions").update({ facture_id: factureId }).eq("id", interventionId).is("facture_id", null);
+  } else if (choix.source === "devis" && choix.devisId) {
     const res = await convertirDevisEnFactureAction(choix.devisId);
     if (!res.ok) return res;
     factureId = res.data.factureId;
@@ -156,4 +164,32 @@ export async function clotureSansFactureAction(interventionId: string, motif: "r
   revalidatePath("/dashboard");
   revalidatePath(`/interventions/${interventionId}`);
   return { ok: true, data: undefined };
+}
+
+/** Factures normales du client dont un acompte est facturé et le solde pas encore : le solde est la facture attendue à la clôture. */
+async function soldesEnAttente(supabase: Awaited<ReturnType<typeof createClient>>, clientId: string): Promise<SoldePourCloture[]> {
+  const { data: parents } = await supabase
+    .from("factures")
+    .select("id, numero, total_ht, devis:devis!devis_id(numero)")
+    .eq("client_id", clientId)
+    .eq("type_facture", "normale")
+    .neq("statut", "annulee")
+    .order("date_emission", { ascending: false })
+    .limit(20);
+  if (!parents || parents.length === 0) return [];
+  const { data: enfants } = await supabase
+    .from("factures")
+    .select("facture_parent_id, type_facture, total_ht, statut")
+    .in("facture_parent_id", parents.map((p) => p.id))
+    .neq("statut", "annulee");
+  const resultat: SoldePourCloture[] = [];
+  for (const p of parents) {
+    const siens = (enfants ?? []).filter((e) => e.facture_parent_id === p.id);
+    if (siens.some((e) => e.type_facture === "solde")) continue;
+    const acomptes = siens.filter((e) => e.type_facture === "acompte").reduce((s, e) => s + Number(e.total_ht), 0);
+    if (acomptes <= 0) continue;
+    const devis = (p as unknown as { devis: { numero: string } | { numero: string }[] | null }).devis;
+    resultat.push({ parentId: p.id, parentNumero: p.numero, devisNumero: Array.isArray(devis) ? devis[0]?.numero ?? null : devis?.numero ?? null, totalHt: Number(p.total_ht), acomptes });
+  }
+  return resultat;
 }
