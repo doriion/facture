@@ -18,7 +18,7 @@ const RAPPEL_APRES_JOURS = 14;
  * tard » le masque deux semaines. Rien n'est affiché si le navigateur
  * ne sait pas faire ou si l'appareil est déjà abonné.
  */
-export function PushBanniere() {
+export function PushBanniere({ persistante = false }: { /** Accueil : toujours proposée tant que l'appareil n'est pas abonné (pas de « plus tard »). */ persistante?: boolean }) {
   const clePublique = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "";
   const [visible, setVisible] = useState(false);
   const [enCours, setEnCours] = useState(false);
@@ -28,7 +28,7 @@ export function PushBanniere() {
     if (etatPush() !== "pret") return;
     try {
       const ignoree = Number(localStorage.getItem(CLE_IGNOREE) ?? "0");
-      if (ignoree && Date.now() - ignoree < RAPPEL_APRES_JOURS * 24 * 3600 * 1000) return;
+      if (!persistante && ignoree && Date.now() - ignoree < RAPPEL_APRES_JOURS * 24 * 3600 * 1000) return;
     } catch {
       // Stockage indisponible : on propose quand même.
     }
@@ -37,7 +37,7 @@ export function PushBanniere() {
         if (!a) setVisible(true);
       })
       .catch(() => {});
-  }, [clePublique]);
+  }, [clePublique, persistante]);
 
   if (!visible) return null;
 
@@ -80,9 +80,11 @@ export function PushBanniere() {
           {enCours ? <Loader2 className="size-4 animate-spin" /> : <BellRing className="size-4" />}
           Activer
         </Button>
-        <Button size="sm" variant="ghost" onClick={plusTard} aria-label="Plus tard">
-          <X className="size-4" />
-        </Button>
+        {!persistante && (
+          <Button size="sm" variant="ghost" onClick={plusTard} aria-label="Plus tard">
+            <X className="size-4" />
+          </Button>
+        )}
       </div>
     </div>
   );

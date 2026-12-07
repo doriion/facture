@@ -38,3 +38,36 @@ export async function completerPrixAchatCatalogue(db: SupabaseClient<Database>, 
   }
   return maj;
 }
+
+type LigneAvecPa = { designation: string; prix_achat_ttc_unitaire?: number | string | null; fournisseur?: string | null; type?: string | null };
+
+/**
+ * Sens inverse : une ligne tapée à la main SANS prix d'achat, dont la
+ * désignation est celle d'un article du catalogue qui en a un, reprend
+ * ce prix d'achat (et le fournisseur) : la marge est juste sans
+ * ressaisie. Ne touche jamais à un prix d'achat déjà saisi. Modifie
+ * les lignes en place et renvoie le nombre complété ; meilleur effort.
+ */
+export async function completerPrixAchatLignes(db: SupabaseClient<Database>, lignes: LigneAvecPa[]): Promise<number> {
+  const candidates = lignes.filter((l) => (l.type ?? "ligne") === "ligne" && (l.prix_achat_ttc_unitaire === null || l.prix_achat_ttc_unitaire === undefined || l.prix_achat_ttc_unitaire === "") && normaliser(l.designation ?? "") !== "");
+  if (candidates.length === 0) return 0;
+  const { data: articles } = await db.from("produits_services").select("designation, description, prix_achat_ttc, fournisseur").not("prix_achat_ttc", "is", null);
+  if (!articles || articles.length === 0) return 0;
+  const parCle = new Map<string, { pa: number; fournisseur: string | null }>();
+  for (const a of articles) {
+    const pa = Number(a.prix_achat_ttc);
+    if (!Number.isFinite(pa) || pa <= 0) continue;
+    const description = (a.description ?? "").trim();
+    parCle.set(normaliser(a.designation), { pa, fournisseur: a.fournisseur });
+    if (description) parCle.set(normaliser(`${a.designation} — ${description}`), { pa, fournisseur: a.fournisseur });
+  }
+  let n = 0;
+  for (const l of candidates) {
+    const trouve = parCle.get(normaliser(l.designation));
+    if (!trouve) continue;
+    l.prix_achat_ttc_unitaire = trouve.pa;
+    if (!l.fournisseur && trouve.fournisseur) l.fournisseur = trouve.fournisseur;
+    n += 1;
+  }
+  return n;
+}
