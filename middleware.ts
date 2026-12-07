@@ -64,7 +64,9 @@ export async function middleware(request: NextRequest) {
   //   Cron, pg_cron) — chaque route vérifie elle-même son secret
   //   (Authorization: Bearer …) et refuse tout le reste ;
   // - /api/mcp… : connecteur Claude, protégé par son jeton (URL secrète
-  //   ou Bearer), vérifié dans la route.
+  //   ou Bearer OAuth), vérifié dans la route ;
+  // - /.well-known/… et /api/oauth/… : découverte et jetons OAuth du
+  //   connecteur (la page /oauth/authorize, elle, exige la session).
   const isPublicPage =
     path === "/login" ||
     path.startsWith("/login/") ||
@@ -76,7 +78,9 @@ export async function middleware(request: NextRequest) {
     path.startsWith("/api/public/") ||
     path.startsWith("/api/cron/") ||
     path === "/api/mcp" ||
-    path.startsWith("/api/mcp/");
+    path.startsWith("/api/mcp/") ||
+    path.startsWith("/.well-known/") ||
+    path.startsWith("/api/oauth/");
 
   if (!user && !isPublicPage) {
     // Navigation directe vers une route API (PDF ouvert dans un onglet,
