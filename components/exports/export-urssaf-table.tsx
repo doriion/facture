@@ -121,7 +121,7 @@ export function ExportUrssafTable({
                       ? formatDateFr(r.date_encaissement)
                       : "—"}
                     {r.reference_paiement && (
-                      <span className="ml-1 font-mono text-[10px] text-muted-foreground">
+                      <span className="ml-1 font-mono text-[0.625rem] text-muted-foreground">
                         ({r.reference_paiement})
                       </span>
                     )}
@@ -177,14 +177,14 @@ function SummaryBox({
           : "rounded-md border p-3"
       }
     >
-      <p className="text-[10px] uppercase tracking-wide text-muted-foreground sm:text-xs">
+      <p className="text-[0.625rem] uppercase tracking-wide text-muted-foreground sm:text-xs">
         {label}
       </p>
       <p className="mt-1 text-xl font-bold tabular-nums sm:text-2xl">
         {value}
       </p>
       {hint && (
-        <p className="mt-0.5 text-[10px] text-muted-foreground sm:text-xs">
+        <p className="mt-0.5 text-[0.625rem] text-muted-foreground sm:text-xs">
           {hint}
         </p>
       )}

@@ -221,7 +221,7 @@ export function DesignationAutocomplete({
               </span>
             </li>
           ))}
-          <li className="border-t px-3 pb-0.5 pt-1.5 text-[11px] text-muted-foreground">
+          <li className="border-t px-3 pb-0.5 pt-1.5 text-[0.6875rem] text-muted-foreground">
             ↑ ↓ pour choisir · Entrée pour valider · Échap pour fermer · Entrée
             sans suggestion : retour à la ligne
           </li>

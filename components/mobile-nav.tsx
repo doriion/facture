@@ -72,7 +72,7 @@ export function MobileNav({
                   <Icon className="size-5" />
                   <span className="leading-tight">{item.label}</span>
                   {item.href === "/taches" && badgeTaches > 0 && (
-                    <span className="absolute right-2 top-2 rounded-full bg-destructive px-1.5 py-0.5 text-[10px] font-semibold leading-none text-destructive-foreground">
+                    <span className="absolute right-2 top-2 rounded-full bg-destructive px-1.5 py-0.5 text-[0.625rem] font-semibold leading-none text-destructive-foreground">
                       {badgeTaches}
                     </span>
                   )}
@@ -97,7 +97,7 @@ export function MobileNav({
           >
             <Menu className="size-5" />
             {badgeTaches > 0 && (
-              <span className="absolute right-1 top-1 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold leading-4 text-destructive-foreground">
+              <span className="absolute right-1 top-1 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[0.625rem] font-semibold leading-4 text-destructive-foreground">
                 {badgeTaches}
               </span>
             )}

@@ -16,6 +16,7 @@ import { RappelsPushCard } from "@/components/parametres/rappels-push-card";
 import { OngletsMobileCard } from "@/components/parametres/onglets-mobile-card";
 import { DoubleAuthentificationCard } from "@/components/parametres/double-authentification-card";
 import { AssistantClaudeCard } from "@/components/parametres/assistant-claude-card";
+import { AffichageCard } from "@/components/parametres/affichage-card";
 import { urlConnecteurMcp, urlPubliqueMcp } from "@/lib/mcp/config";
 import { etatMfa } from "@/lib/actions/mfa";
 import { normalizeCouleurs } from "@/lib/agenda-colors";
@@ -103,6 +104,8 @@ export default async function ParametresPage() {
           <LogoUpload currentLogoUrl={logoUrl} />
         </CardContent>
       </Card>
+
+      <AffichageCard />
 
       <DoubleAuthentificationCard etat={mfa} />
 

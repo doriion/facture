@@ -33,7 +33,9 @@
     --secondary-foreground: 222 14% 12%;
 
     --muted: 220 14% 96%;
-    --muted-foreground: 220 9% 46%;
+    /* Textes secondaires : 40 % de luminosité (contraste 7:1 sur blanc)
+       au lieu de 46 % — lisibles au soleil, sans écraser la hiérarchie. */
+    --muted-foreground: 220 10% 40%;
 
     --accent: 201 100% 94%;
     --accent-foreground: 218 100% 33%;
@@ -65,7 +67,7 @@
     --secondary-foreground: 210 20% 98%;
 
     --muted: 217 19% 18%;
-    --muted-foreground: 215 16% 65%;
+    --muted-foreground: 215 16% 70%;
 
     --accent: 212 60% 22%;
     --accent-foreground: 199 95% 85%;
@@ -142,4 +144,27 @@
   100% {
     transform: translateX(300%);
   }
+}
+
+/* ------------------------------------------------------------------
+   Réglages d'affichage par appareil (lib/affichage.ts), posés sur <html>
+   avant le premier rendu. Toutes les tailles de texte et d'espacement
+   sont en rem : changer la taille de base agrandit l'ensemble en
+   gardant les proportions.
+   ------------------------------------------------------------------ */
+html[data-taille="grand"] {
+  font-size: 18px;
+}
+html[data-taille="tres-grand"] {
+  font-size: 20px;
+}
+html[data-contraste="fort"] {
+  --muted-foreground: 220 14% 28%;
+  --border: 220 13% 78%;
+  --input: 220 13% 78%;
+}
+html[data-contraste="fort"].dark {
+  --muted-foreground: 215 20% 82%;
+  --border: 215 14% 32%;
+  --input: 215 14% 32%;
 }

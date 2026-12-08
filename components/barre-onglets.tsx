@@ -56,7 +56,7 @@ export function BarreOnglets({ badgeTaches = 0 }: { badgeTaches?: number }) {
             href={href}
             aria-current={estActif ? "page" : undefined}
             className={cn(
-              "flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-[color,transform] active:scale-90",
+              "flex min-h-14 flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-medium transition-[color,transform] active:scale-90",
               estActif ? "text-primary" : "text-muted-foreground",
             )}
           >
@@ -73,14 +73,14 @@ export function BarreOnglets({ badgeTaches = 0 }: { badgeTaches?: number }) {
             type="button"
             aria-label="Plus de pages"
             className={cn(
-              "relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-[color,transform] active:scale-90",
+              "relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-medium transition-[color,transform] active:scale-90",
               plusActif ? "text-primary" : "text-muted-foreground",
             )}
           >
             <MoreHorizontal className="size-6" strokeWidth={plusActif ? 2.25 : 1.75} />
             Plus
             {badgeTaches > 0 && (
-              <span className="absolute right-[calc(50%-1.25rem)] top-2 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold leading-4 text-destructive-foreground">
+              <span className="absolute right-[calc(50%-1.25rem)] top-2 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[0.625rem] font-semibold leading-4 text-destructive-foreground">
                 {badgeTaches}
               </span>
             )}

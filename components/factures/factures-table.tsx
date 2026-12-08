@@ -66,7 +66,7 @@ export function FacturesTable({ factures }: { factures: FactureRow[] }) {
                   <p className="font-mono text-sm font-semibold">
                     {f.numero}
                     {f.type_facture === "avoir" && (
-                      <span className="ml-2 rounded bg-muted px-1.5 py-0.5 font-sans text-[10px] font-medium uppercase text-muted-foreground">
+                      <span className="ml-2 rounded bg-muted px-1.5 py-0.5 font-sans text-[0.625rem] font-medium uppercase text-muted-foreground">
                         Avoir
                       </span>
                     )}
@@ -125,7 +125,7 @@ export function FacturesTable({ factures }: { factures: FactureRow[] }) {
                     {f.numero}
                   </Link>
                   {f.type_facture === "avoir" && (
-                    <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase text-muted-foreground">
+                    <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[0.625rem] font-medium uppercase text-muted-foreground">
                       Avoir
                     </span>
                   )}

@@ -254,7 +254,7 @@ export function FactureEventsCouverts({
             {totalSelected} évènement{totalSelected > 1 ? "s" : ""} sélectionné
             {totalSelected > 1 ? "s" : ""}
             {dirty && (
-              <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
+              <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[0.625rem] font-medium text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
                 <Calendar className="size-2.5" />
                 Modifications non enregistrées
               </span>

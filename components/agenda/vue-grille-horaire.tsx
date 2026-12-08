@@ -322,12 +322,12 @@ export function VueGrilleHoraire({
         className="grid border-b"
         style={{ gridTemplateColumns: `3rem repeat(${jours.length}, minmax(0, 1fr))` }}
       >
-        <div className="border-r px-1 py-1 text-[10px] uppercase text-muted-foreground">
+        <div className="border-r px-1 py-1 text-[0.625rem] uppercase text-muted-foreground">
           {mode === "semaine" && (
             <button
               type="button"
               onClick={() => setDimanche((v) => !v)}
-              className="flex min-h-11 w-full items-center justify-center text-[11px] underline-offset-2 hover:underline"
+              className="flex min-h-11 w-full items-center justify-center text-[0.6875rem] underline-offset-2 hover:underline"
               title={dimanche ? "Masquer le dimanche" : "Afficher le dimanche"}
             >
               {dimanche ? "− dim." : "+ dim."}
@@ -361,7 +361,7 @@ export function VueGrilleHoraire({
                 </div>
               )}
               {ferie && (
-                <div className="truncate text-center text-[10px] uppercase tracking-wide text-muted-foreground">
+                <div className="truncate text-center text-[0.625rem] uppercase tracking-wide text-muted-foreground">
                   {ferie}
                 </div>
               )}
@@ -378,7 +378,7 @@ export function VueGrilleHoraire({
                     }}
                     style={style(e)}
                     className={cn(
-                      "block w-full truncate rounded px-1.5 text-left text-[11px] leading-6 ring-1 ring-inset ring-black/10 hover:brightness-95 dark:ring-white/20 dark:hover:brightness-110",
+                      "block w-full truncate rounded px-1.5 text-left text-[0.6875rem] leading-6 ring-1 ring-inset ring-black/10 hover:brightness-95 dark:ring-white/20 dark:hover:brightness-110",
                       mode === "jour" && "text-sm leading-8",
                       onDeplacer && estDeplacable(e) && "poignee-deplacement cursor-grab",
                       glisse?.e.id === e.id && glisse.e.kind === e.kind && "opacity-40",
@@ -405,7 +405,7 @@ export function VueGrilleHoraire({
             <div
               key={l.heure}
               className={cn(
-                "absolute right-1 -translate-y-1/2 text-[10px] tabular-nums text-muted-foreground",
+                "absolute right-1 -translate-y-1/2 text-[0.625rem] tabular-nums text-muted-foreground",
                 l.compacte && "opacity-60",
               )}
               style={{ top: l.top }}
@@ -481,7 +481,7 @@ export function VueGrilleHoraire({
                     height: yDeMinutes(lignes, selFin * 60) - yDeMinutes(lignes, selDebut * 60),
                   }}
                 >
-                  <span className="absolute left-1 top-0.5 text-[11px] font-medium text-primary">
+                  <span className="absolute left-1 top-0.5 text-[0.6875rem] font-medium text-primary">
                     {creneauDepuisHeures(selDebut, selFin).heure_debut}–
                     {creneauDepuisHeures(selDebut, selFin).heure_fin}
                   </span>
@@ -501,7 +501,7 @@ export function VueGrilleHoraire({
                     aria-hidden="true"
                     className={cn(
                       "pointer-events-none absolute inset-x-0.5 z-30 overflow-hidden rounded-md px-1.5 py-0.5 shadow-lg ring-2 ring-primary",
-                      mode === "jour" ? "text-sm" : "text-[11px] leading-tight",
+                      mode === "jour" ? "text-sm" : "text-[0.6875rem] leading-tight",
                     )}
                     style={{ ...style(glisse.e), top, height }}
                   >
@@ -548,7 +548,7 @@ export function VueGrilleHoraire({
                     }}
                     className={cn(
                       "group absolute overflow-hidden rounded-md px-1.5 py-0.5 text-left ring-1 ring-inset ring-black/10 hover:brightness-95 dark:ring-white/20 dark:hover:brightness-110",
-                      mode === "jour" ? "text-sm" : "text-[11px] leading-tight",
+                      mode === "jour" ? "text-sm" : "text-[0.6875rem] leading-tight",
                       deplacable && "poignee-deplacement cursor-grab active:cursor-grabbing",
                       glisse?.e.id === e.id && glisse.e.kind === e.kind && "opacity-40",
                       enEtirement && "z-30 shadow-lg ring-2 ring-primary",

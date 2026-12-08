@@ -129,7 +129,7 @@ export function RechercheGlobale() {
       >
         <Search className="size-4" />
         <span className="hidden sm:inline">Rechercher</span>
-        <kbd className="hidden rounded border bg-muted px-1.5 font-mono text-[10px] md:inline">
+        <kbd className="hidden rounded border bg-muted px-1.5 font-mono text-[0.625rem] md:inline">
           Ctrl K
         </kbd>
       </Button>
@@ -180,7 +180,7 @@ export function RechercheGlobale() {
             )}
             {pleins.map((g) => (
               <div key={g.cle} className="mb-2">
-                <p className="px-2 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                <p className="px-2 pb-1 pt-2 text-[0.6875rem] font-semibold uppercase tracking-wide text-muted-foreground">
                   {g.libelle}
                 </p>
                 <ul role="listbox" aria-label={g.libelle}>
@@ -209,7 +209,7 @@ export function RechercheGlobale() {
                             )}
                           </span>
                           {r.etiquette && (
-                            <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                            <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[0.6875rem] text-muted-foreground">
                               {r.etiquette}
                             </span>
                           )}
@@ -222,7 +222,7 @@ export function RechercheGlobale() {
             ))}
           </div>
           {total > 0 && (
-            <p className="hidden border-t px-3 py-1.5 text-[11px] text-muted-foreground sm:block">
+            <p className="hidden border-t px-3 py-1.5 text-[0.6875rem] text-muted-foreground sm:block">
               ↑ ↓ pour choisir · Entrée pour ouvrir · Échap pour fermer
             </p>
           )}

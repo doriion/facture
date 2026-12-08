@@ -79,7 +79,7 @@ function Jauge({
         <div className="absolute left-[90%] top-0 h-full w-px bg-foreground/30" />
       </div>
 
-      <div className="flex justify-between text-[10px] uppercase tracking-wide text-muted-foreground">
+      <div className="flex justify-between text-[0.625rem] uppercase tracking-wide text-muted-foreground">
         <span>0</span>
         <span>80% ({formatEuros(seuil * 0.8)})</span>
         <span>90%</span>

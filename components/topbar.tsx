@@ -19,6 +19,7 @@ import { LogoMarque } from "@/components/logo-marque";
 import { viderCachePages } from "@/components/sw-register";
 import { RechercheGlobale } from "@/components/recherche-globale";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { AffichageToggle } from "@/components/affichage-toggle";
 import { NOM_APPLICATION } from "@/lib/marque";
 
 /**
@@ -68,6 +69,7 @@ export function Topbar({ email }: { email: string }) {
           <DropdownMenuLabel className="truncate">{email}</DropdownMenuLabel>
           <DropdownMenuSeparator />
           <ThemeToggle />
+          <AffichageToggle />
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={handleSignOut} className="cursor-pointer">
             <LogOut className="size-4" />
