@@ -112,7 +112,7 @@ export function RecategoriserBanner({
                   </p>
                 </div>
                 <select
-                  className="h-9 shrink-0 rounded-md border border-input bg-transparent px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="h-11 shrink-0 rounded-md border border-input bg-background px-2 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-9 sm:text-sm"
                   aria-label={`Type d'activité pour ${f.numero}`}
                   value={choix[f.id] ?? ""}
                   onChange={(e) =>

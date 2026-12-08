@@ -489,7 +489,7 @@ export function LignesEditor<T extends FieldValues>({
                         Défaut « Prestation » : ne changer que pour une
                         revente de matériel SANS pose. */}
                     <select
-                      className="h-11 w-full max-w-44 rounded-md border border-input bg-transparent px-2 text-base text-muted-foreground sm:h-8 sm:text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="h-11 w-full max-w-44 rounded-md border border-input bg-background px-2 text-base text-foreground sm:h-8 sm:text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       aria-label="Nature URSSAF de la ligne"
                       {...register(
                         `${fieldName}.${index}.nature_fiscale` as Path<T>,
