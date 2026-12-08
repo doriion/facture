@@ -16,7 +16,9 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ClientARenseignerBadge } from "@/components/agenda/evenement-commun";
 
-const VISIBLES_PAR_DEFAUT = 8;
+const VISIBLES_PAR_DEFAUT = 5;
+/** Replié ou déplié, mémorisé sur l'appareil : le panneau ne prend plus l'écran à chaque ouverture. */
+const CLE_OUVERT = "facture-ae:a-facturer-ouvert";
 
 /**
  * Panneau « À facturer » (PC) : toutes les interventions passées sans
@@ -39,8 +41,27 @@ export function AFacturerPanel({
   releves?: ReleveEnAttente[];
 }) {
   const router = useRouter();
-  const [ouvert, setOuvert] = useState(true);
+  // Replié par défaut : un rappel d'une ligne, le détail sur demande.
+  const [ouvert, setOuvertEtat] = useState(false);
   const [tout, setTout] = useState(false);
+  useEffect(() => {
+    try {
+      setOuvertEtat(localStorage.getItem(CLE_OUVERT) === "1");
+    } catch {
+      // stockage indisponible : replié
+    }
+  }, []);
+  function setOuvert(fn: (v: boolean) => boolean) {
+    setOuvertEtat((v) => {
+      const suivant = fn(v);
+      try {
+        localStorage.setItem(CLE_OUVERT, suivant ? "1" : "0");
+      } catch {
+        // ignoré
+      }
+      return suivant;
+    });
+  }
   const [pending, setPending] = useState<string | null>(null);
   // Lignes retirées tout de suite (optimiste) ; remises si le serveur refuse.
   const [retirees, setRetirees] = useState<Set<string>>(new Set());
@@ -78,57 +99,61 @@ export function AFacturerPanel({
         className,
       )}
     >
-      <button
-        type="button"
-        onClick={() => setOuvert((v) => !v)}
-        aria-expanded={ouvert}
-        className="flex w-full items-center gap-3 px-4 py-3 text-left"
-      >
-        <AlertCircle className="size-4 shrink-0" />
-        <span className="flex-1 font-medium">
-          {restantes.length === 0 && nbExternal === 0 && releves.length > 0 && "Relevés à préparer"}
-          {restantes.length > 0 && (
-            <>
-              {restantes.length} intervention{restantes.length > 1 ? "s" : ""} passée
-              {restantes.length > 1 ? "s" : ""} à facturer
-            </>
-          )}
-          {restantes.length > 0 && nbExternal > 0 && " · "}
-          {nbExternal > 0 && (
-            <>
-              {nbExternal} RDV iPhone à rattacher
-            </>
-          )}
-        </span>
-        {ouvert ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
-      </button>
+      <div className="flex items-center gap-2 px-3 py-1.5">
+        <button
+          type="button"
+          onClick={() => setOuvert((v) => !v)}
+          aria-expanded={ouvert}
+          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+        >
+          <AlertCircle className="size-4 shrink-0" />
+          <span className="truncate font-medium">
+            {restantes.length === 0 && nbExternal === 0 && releves.length > 0 && "Relevés à préparer"}
+            {restantes.length > 0 && (
+              <>
+                {restantes.length} intervention{restantes.length > 1 ? "s" : ""} à facturer
+              </>
+            )}
+            {restantes.length > 0 && nbExternal > 0 && " · "}
+            {nbExternal > 0 && <>{nbExternal} RDV iPhone à rattacher</>}
+            {releves.map((r) => (
+              <span key={r.donneur_id} className="font-normal opacity-80">
+                {" · "}
+                {r.donneur_nom} : {r.nb} sur le relevé
+              </span>
+            ))}
+          </span>
+          {ouvert ? <ChevronDown className="size-4 shrink-0" /> : <ChevronRight className="size-4 shrink-0" />}
+        </button>
+        {releves.slice(0, 1).map((r) => (
+          <Button key={r.donneur_id} asChild size="sm" variant="outline" className="h-7 shrink-0 bg-background px-2 text-xs">
+            <Link href={`/factures/releve?donneur=${r.donneur_id}`}>
+              <Receipt className="size-3.5" />
+              Relevé
+            </Link>
+          </Button>
+        ))}
+      </div>
 
       {ouvert && (
-        <div className="space-y-2 border-t border-amber-200 px-4 py-3 dark:border-amber-800">
-          {releves.length > 0 && (
-            <ul className="space-y-1">
-              {releves.map((r) => (
-                <li key={r.donneur_id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1">
-                  <Building2 className="size-4 shrink-0" />
-                  <span className="min-w-0 flex-1">
-                    <span className="font-medium">{r.donneur_nom}</span>
-                    <span className="opacity-80"> · {r.nb} intervention{r.nb > 1 ? "s" : ""} à mettre sur le relevé (depuis le {formatDateFr(r.depuis)})</span>
-                  </span>
-                  <Button asChild size="sm" variant="outline" className="bg-background">
-                    <Link href={`/factures/releve?donneur=${r.donneur_id}`}>
-                      <Receipt className="size-4" />
-                      Préparer le relevé
-                    </Link>
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
+        <div className="max-h-72 space-y-1 overflow-y-auto border-t border-amber-200 px-3 py-2 dark:border-amber-800">
+          {releves.length > 1 &&
+            releves.slice(1).map((r) => (
+              <div key={r.donneur_id} className="flex items-center gap-2 py-1 text-xs">
+                <Building2 className="size-3.5 shrink-0" />
+                <span className="min-w-0 flex-1 truncate">
+                  <span className="font-medium">{r.donneur_nom}</span> · {r.nb} intervention{r.nb > 1 ? "s" : ""} depuis le {formatDateFr(r.depuis)}
+                </span>
+                <Button asChild size="sm" variant="outline" className="h-7 bg-background px-2 text-xs">
+                  <Link href={`/factures/releve?donneur=${r.donneur_id}`}>Relevé</Link>
+                </Button>
+              </div>
+            ))}
           {visibles.length > 0 && (
             <ul className="divide-y divide-amber-200 dark:divide-amber-800">
               {visibles.map((it) => (
-                <li key={it.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-                  <span className="w-24 shrink-0 tabular-nums">{formatDateFr(it.date_intervention)}</span>
+                <li key={it.id} className="flex items-center gap-x-2 py-1.5 text-xs">
+                  <span className="w-20 shrink-0 tabular-nums">{formatDateFr(it.date_intervention)}</span>
                   <span className="min-w-0 flex-1 truncate">
                     <span className="font-medium">
                       {it.description ||
@@ -142,21 +167,22 @@ export function AFacturerPanel({
                     )}
                   </span>
                   <span className="flex shrink-0 items-center gap-1">
-                    <Button asChild size="sm" variant="outline" className="bg-background">
-                      <Link href={`/factures/nouvelle?intervention=${it.id}`}>
-                        <Receipt className="size-4" />
-                        Créer la facture
+                    <Button asChild size="sm" variant="outline" className="h-7 bg-background px-2 text-xs">
+                      <Link href={`/interventions/${it.id}/cloture`}>
+                        <Receipt className="size-3.5" />
+                        Clôturer
                       </Link>
                     </Button>
                     <Button
-                      size="sm"
+                      size="icon"
                       variant="ghost"
+                      className="size-7"
                       title="Rien à facturer pour cette entrée (déplacement, outils, perso…)"
+                      aria-label="Rien à facturer"
                       disabled={pending === it.id}
                       onClick={() => rienAFacturer(it)}
                     >
-                      {pending === it.id ? <Loader2 className="size-4 animate-spin" /> : <XCircle className="size-4" />}
-                      Rien à facturer
+                      {pending === it.id ? <Loader2 className="size-3.5 animate-spin" /> : <XCircle className="size-3.5" />}
                     </Button>
                   </span>
                 </li>
