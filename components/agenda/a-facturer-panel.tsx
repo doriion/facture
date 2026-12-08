@@ -10,6 +10,7 @@ import { appelerAction } from "@/lib/appel-action";
 
 import type { AFacturerItem, ReleveEnAttente } from "@/lib/actions/agenda";
 import { setInterventionAFacturerAction } from "@/lib/actions/interventions";
+import { rattacherInterventionsAuDonneurAction } from "@/lib/actions/releve";
 import { LABELS_TYPE_INTERVENTION } from "@/lib/validations/intervention";
 import { formatDateFr } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -32,6 +33,7 @@ export function AFacturerPanel({
   onRattacher,
   className,
   releves = [],
+  donneurs = [],
 }: {
   items: AFacturerItem[];
   nbExternal: number;
@@ -39,6 +41,8 @@ export function AFacturerPanel({
   className?: string;
   /** Interventions des donneurs d'ordre en attente de relevé mensuel. */
   releves?: ReleveEnAttente[];
+  /** Sociétés donneuses d'ordre : « Pour AIR ECO CLIM » envoie les lignes cochées sur leur relevé. */
+  donneurs?: Array<{ id: string; nom: string }>;
 }) {
   const router = useRouter();
   // Replié par défaut : un rappel d'une ligne, le détail sur demande.
@@ -63,6 +67,9 @@ export function AFacturerPanel({
     });
   }
   const [pending, setPending] = useState<string | null>(null);
+  // Lignes cochées pour un rattachement groupé à un donneur d'ordre.
+  const [cochees, setCochees] = useState<Set<string>>(new Set());
+  useEffect(() => setCochees(new Set()), [items]);
   // Lignes retirées tout de suite (optimiste) ; remises si le serveur refuse.
   const [retirees, setRetirees] = useState<Set<string>>(new Set());
   useEffect(() => setRetirees(new Set()), [items]);
@@ -90,6 +97,25 @@ export function AFacturerPanel({
     router.refresh();
   }
 
+  async function pourDonneur(donneur: { id: string; nom: string }) {
+    const ids = [...cochees].filter((id) => restantes.some((it) => it.id === id));
+    if (ids.length === 0) return;
+    setPending("donneur");
+    const res = await appelerAction(() => rattacherInterventionsAuDonneurAction(ids, donneur.id));
+    setPending(null);
+    if (!res.ok) {
+      toast.error("Rattachement refusé", { description: res.error });
+      return;
+    }
+    setRetirees((s) => new Set([...s, ...ids]));
+    setCochees(new Set());
+    toast.success(`${res.data.nb} intervention${res.data.nb > 1 ? "s" : ""} pour ${donneur.nom}`, {
+      description: "Elles passent sur le relevé mensuel, plus dans « à facturer ».",
+    });
+    router.refresh();
+  }
+
+  const nbCochees = [...cochees].filter((id) => restantes.some((it) => it.id === id)).length;
   const visibles = tout ? restantes : restantes.slice(0, VISIBLES_PAR_DEFAUT);
 
   return (
@@ -153,6 +179,22 @@ export function AFacturerPanel({
             <ul className="divide-y divide-amber-200 dark:divide-amber-800">
               {visibles.map((it) => (
                 <li key={it.id} className="flex items-center gap-x-2 py-1.5 text-xs">
+                  {donneurs.length > 0 && (
+                    <input
+                      type="checkbox"
+                      className="size-3.5 shrink-0 accent-primary"
+                      aria-label={`Choisir : ${it.description || it.type}`}
+                      checked={cochees.has(it.id)}
+                      onChange={(ev) =>
+                        setCochees((s) => {
+                          const n = new Set(s);
+                          if (ev.target.checked) n.add(it.id);
+                          else n.delete(it.id);
+                          return n;
+                        })
+                      }
+                    />
+                  )}
                   <span className="w-20 shrink-0 tabular-nums">{formatDateFr(it.date_intervention)}</span>
                   <span className="min-w-0 flex-1 truncate">
                     <span className="font-medium">
@@ -189,15 +231,37 @@ export function AFacturerPanel({
               ))}
             </ul>
           )}
-          {restantes.length > VISIBLES_PAR_DEFAUT && (
-            <button
-              type="button"
-              onClick={() => setTout((v) => !v)}
-              className="text-xs underline-offset-2 hover:underline"
-            >
-              {tout ? "Réduire" : `Voir tout (${restantes.length})`}
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {restantes.length > VISIBLES_PAR_DEFAUT && (
+              <button
+                type="button"
+                onClick={() => setTout((v) => !v)}
+                className="text-xs underline-offset-2 hover:underline"
+              >
+                {tout ? "Réduire" : `Voir tout (${restantes.length})`}
+              </button>
+            )}
+            {/* Tournée faite pour une société : les lignes cochées partent
+                sur son relevé mensuel au lieu d'une facture chacune. */}
+            {donneurs.length > 0 && restantes.length > 0 && (
+              <span className="ml-auto flex flex-wrap items-center gap-1 text-xs">
+                {nbCochees > 0 ? `${nbCochees} cochée${nbCochees > 1 ? "s" : ""} :` : "Cochez des lignes, puis :"}
+                {donneurs.map((d) => (
+                  <Button
+                    key={d.id}
+                    size="sm"
+                    variant="outline"
+                    className="h-7 bg-background px-2 text-xs"
+                    disabled={nbCochees === 0 || pending === "donneur"}
+                    onClick={() => pourDonneur(d)}
+                  >
+                    {pending === "donneur" ? <Loader2 className="size-3.5 animate-spin" /> : <Building2 className="size-3.5" />}
+                    Pour {d.nom}
+                  </Button>
+                ))}
+              </span>
+            )}
+          </div>
           {nbExternal > 0 && (
             <Button size="sm" variant="outline" className="bg-background" onClick={onRattacher}>
               <Link2 className="size-4" />

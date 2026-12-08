@@ -5,6 +5,8 @@ import { listClients } from "@/lib/actions/clients";
 import { listProduits } from "@/lib/actions/produits";
 import { getProfil } from "@/lib/actions/profil";
 import { getDevis } from "@/lib/actions/devis";
+import { getIntervention } from "@/lib/actions/interventions";
+import { extraireAdresse } from "@/lib/agenda-contact";
 import { getBaremeEntretien } from "@/lib/actions/bareme-entretien";
 import { buildDevisDuplicata, type DevisPrefill } from "@/lib/devis-prefill";
 import { nomModeleAffiche } from "@/lib/modeles-devis";
@@ -16,7 +18,7 @@ export const metadata = { title: "Nouveau devis — NG Gestion" };
 
 export default async function NouveauDevisPage(
   props: {
-    searchParams: Promise<{ source?: string }>;
+    searchParams: Promise<{ source?: string; visite?: string }>;
   }
 ) {
   const searchParams = await props.searchParams;
@@ -34,6 +36,18 @@ export default async function NouveauDevisPage(
   let prefill: DevisPrefill | undefined;
   let sourceNumero: string | undefined;
   let sourceModele: string | undefined;
+  let visiteTexte: string | undefined;
+
+  // Depuis une visite pour devis : le client (s'il est fiché) et
+  // l'adresse lue dans le rendez-vous sont déjà en place.
+  if (searchParams.visite) {
+    const { intervention, client } = await getIntervention(searchParams.visite);
+    if (intervention) {
+      const adresse = client?.adresse_ligne1 ? "" : (extraireAdresse(intervention.description) ?? "");
+      prefill = { devis: { client_id: client?.id ?? "", adresse_chantier: adresse || null }, lignes: [] };
+      visiteTexte = (intervention.description ?? "").trim().split("\n")[0] || "visite";
+    }
+  }
 
   if (searchParams.source) {
     const { devis: source, lignes } = await getDevis(searchParams.source);
@@ -62,6 +76,16 @@ export default async function NouveauDevisPage(
           accepté.
         </p>
       </div>
+
+      {visiteTexte && (
+        <div className="flex items-start gap-2 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
+          <Copy className="mt-0.5 size-4 shrink-0 text-primary" />
+          <p>
+            Devis qui fait suite à la visite <strong>« {visiteTexte} »</strong>
+            {prefill?.devis.client_id ? " : client déjà choisi." : " : le client n'est pas encore fiché, choisissez-le ou créez-le."}
+          </p>
+        </div>
+      )}
 
       {sourceNumero && (
         <div className="flex items-start gap-2 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm">

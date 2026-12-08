@@ -10,6 +10,7 @@ import { enregistrerClientDetecteAction } from "@/lib/actions/clients-agenda";
 import { rattacherClientInterventionAction, type InterventionSansClient } from "@/lib/actions/interventions";
 import { appelerAction } from "@/lib/appel-action";
 import { adresseDetectee, clientDepuisEvenement, type ClientDetecte } from "@/lib/client-depuis-evenement";
+import { clientCorrespondant, type Correspondance } from "@/lib/rattachement-auto";
 import { formatDateFr } from "@/lib/format";
 import { LABELS_TYPE_INTERVENTION } from "@/lib/validations/intervention";
 import type { Database } from "@/types/database";
@@ -17,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { ClientPicker } from "@/components/clients/client-picker";
 
 type Client = Database["public"]["Tables"]["clients"]["Row"];
-type Ligne = InterventionSansClient & { detecte: ClientDetecte | null };
+type Ligne = InterventionSansClient & { detecte: ClientDetecte | null; fiche: Correspondance | null };
 
 /**
  * Interventions sans fiche client : pour chacune, le client détecté dans
@@ -37,14 +38,27 @@ export function RattacherClients({ interventions, clients, donneurs }: { interve
     () =>
       interventions
         .filter((i) => inclureTournees || !i.donneur_ordre_id)
-        .map((i) => ({ ...i, detecte: clientDepuisEvenement({ title: i.description }) })),
-    [interventions, inclureTournees],
+        .map((i) => ({ ...i, detecte: clientDepuisEvenement({ title: i.description }), fiche: clientCorrespondant(i.description, clients) })),
+    [interventions, inclureTournees, clients],
   );
   const restantes = lignes.filter((l) => !traitees.has(l.id));
-  const detectees = restantes.filter((l) => l.detecte);
+  const detectees = restantes.filter((l) => l.fiche || l.detecte);
   const nomDonneur = (id: string | null) => donneurs.find((d) => d.id === id)?.nom ?? "donneur d'ordre";
 
   async function creerEtRattacher(l: Ligne, silencieux = false): Promise<boolean> {
+    // Fiche existante reconnue : rattachement direct, rien n'est créé.
+    if (l.fiche) {
+      setEnCours(l.id);
+      const r = await appelerAction(() => rattacherClientInterventionAction(l.id, l.fiche!.id));
+      setEnCours(null);
+      if (!r.ok) {
+        if (!silencieux) toast.error("Rattachement impossible", { description: r.error });
+        return false;
+      }
+      setTraitees((s) => new Set(s).add(l.id));
+      if (!silencieux) toast.success(`Rattachée à ${l.fiche.nom}`);
+      return true;
+    }
     if (!l.detecte) return false;
     setEnCours(l.id);
     const res = await appelerAction(() => enregistrerClientDetecteAction(l.detecte!, l.id));
@@ -77,7 +91,7 @@ export function RattacherClients({ interventions, clients, donneurs }: { interve
       if (await creerEtRattacher(l, true)) ok += 1;
       else echecs += 1;
     }
-    toast.success(`${ok} intervention${ok > 1 ? "s" : ""} rattachée${ok > 1 ? "s" : ""}`, { description: echecs ? `${echecs} en échec, à traiter à la main.` : "Fiches créées ou retrouvées (même nom ou même téléphone)." });
+    toast.success(`${ok} intervention${ok > 1 ? "s" : ""} rattachée${ok > 1 ? "s" : ""}`, { description: echecs ? `${echecs} en échec, à traiter à la main.` : "Fiches retrouvées (même nom ou même téléphone) ou créées." });
     router.refresh();
   }
 
@@ -112,7 +126,11 @@ export function RattacherClients({ interventions, clients, donneurs }: { interve
                     {l.donneur_ordre_id ? ` · ${nomDonneur(l.donneur_ordre_id)}` : ""}
                   </Link>
                   <p className="whitespace-pre-line font-medium">{(l.description ?? "").trim() || "Sans descriptif"}</p>
-                  {l.detecte ? (
+                  {l.fiche ? (
+                    <p className="text-xs text-muted-foreground">
+                      Fiche existante : <strong>{l.fiche.nom}</strong> ({l.fiche.par === "telephone" ? "même téléphone" : "même nom"})
+                    </p>
+                  ) : l.detecte ? (
                     <p className="text-xs text-muted-foreground">
                       Détecté : <strong>{l.detecte.nom}</strong>
                       {l.detecte.telephone ? ` · ${l.detecte.telephone}` : ""}
@@ -141,12 +159,17 @@ export function RattacherClients({ interventions, clients, donneurs }: { interve
                 </div>
               ) : (
                 <div className="flex flex-wrap gap-2">
-                  {l.detecte && (
+                  {l.fiche ? (
+                    <Button size="sm" onClick={() => creerEtRattacher(l)} disabled={enCours !== null}>
+                      {enCours === l.id ? <Loader2 className="size-4 animate-spin" /> : <Link2 className="size-4" />}
+                      Rattacher à {l.fiche.nom}
+                    </Button>
+                  ) : l.detecte ? (
                     <Button size="sm" onClick={() => creerEtRattacher(l)} disabled={enCours !== null}>
                       {enCours === l.id ? <Loader2 className="size-4 animate-spin" /> : <UserPlus className="size-4" />}
                       Créer {l.detecte.nom} et rattacher
                     </Button>
-                  )}
+                  ) : null}
                   <Button size="sm" variant="outline" onClick={() => { setChoixPour(l.id); setClientChoisi(""); }}>
                     <Link2 className="size-4" />
                     Fiche existante…

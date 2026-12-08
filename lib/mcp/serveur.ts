@@ -226,7 +226,7 @@ export function creerServeurMcp(): McpServer {
     "lister_devis",
     {
       title: "Lister les devis",
-      description: "Devis récents, filtrables par statut (brouillon, envoye, accepte, refuse, expire) et par client.",
+      description: "Devis récents, filtrables par statut (brouillon, envoye, accepte, refuse, expire, sans_reponse) et par client.",
       inputSchema: { statut: z.string().optional(), client: z.string().optional(), limite: z.number().int().min(1).max(100).default(20) },
     },
     async ({ statut, client, limite }) =>
@@ -353,7 +353,7 @@ export function creerServeurMcp(): McpServer {
     {
       title: "Changer le statut d'un devis",
       description: "Marque un devis accepté (accord reçu par téléphone ou papier), refusé, ou le repasse en brouillon.",
-      inputSchema: { numero: z.string(), statut: z.enum(["brouillon", "envoye", "accepte", "refuse"]) },
+      inputSchema: { numero: z.string(), statut: z.enum(["brouillon", "envoye", "accepte", "refuse", "sans_reponse"]) },
     },
     async ({ numero, statut }) =>
       proteger(async () => {

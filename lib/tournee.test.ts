@@ -46,6 +46,12 @@ FAIVRE Karine, 455 Chemin des Rioux, 38560 Jarrie, 8h`;
     expect(rdv).toHaveLength(1);
     expect(rdv[0]).toMatchObject({ date: "2026-11-09", heure: null, nom: "POLANO Janine", adresse: "28 Rue Paul Langevin" });
   });
+  it("« Devis … » : visite pour devis, le nom vient après", () => {
+    const rdv = parserTournee("Devis\nDebrune Vaea\n19 rue du docteur Mazet 38000 Grenoble\n15h30", { dateParDefaut: "2026-12-04" });
+    expect(rdv).toHaveLength(1);
+    expect(rdv[0]).toMatchObject({ nom: "Debrune Vaea", heure: "15:30", visite_devis: true });
+    expect(parserTournee("POLANO Janine\n28 Rue Paul Langevin ECHIROLLES", { dateParDefaut: "2026-11-09" })[0]!.visite_devis).toBe(false);
+  });
   it("une ligne sans nom reconnaissable est ignorée", () => {
     expect(parserTournee("448 avenue Aristide Briand\n06 12 34 56 78", { dateParDefaut: "2026-11-09" })).toEqual([]);
   });

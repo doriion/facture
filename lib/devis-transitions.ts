@@ -21,6 +21,9 @@ export const STATUTS_DEVIS_STOCKES = [
   "envoye",
   "accepte",
   "refuse",
+  // Envoyé resté sans suite bien après sa validité (classement
+  // automatique, lib/devis-classement) : à classer par l'artisan.
+  "sans_reponse",
 ] as const;
 
 export type StatutDevisStocke = (typeof STATUTS_DEVIS_STOCKES)[number];
@@ -34,7 +37,10 @@ export type StatutDevisStocke = (typeof STATUTS_DEVIS_STOCKES)[number];
 export const TRANSITIONS_DEVIS: Record<string, readonly StatutDevisStocke[]> = {
   brouillon: ["envoye"],
   envoye: ["accepte", "refuse", "brouillon"],
-  expire: ["brouillon"],
+  // Un devis périmé ou sans réponse se classe : signé en vrai, refusé,
+  // ou repris en brouillon pour le refaire.
+  expire: ["accepte", "refuse", "brouillon"],
+  sans_reponse: ["accepte", "refuse", "brouillon"],
   refuse: ["brouillon"],
   accepte: ["brouillon"],
 };

@@ -11,7 +11,9 @@ import {
   deplacementInterventionSchema,
   type DeplacementIntervention,
   recurrenceSchema,
+  typeJamaisFacture,
 } from "@/lib/validations/intervention";
+import { clientCorrespondant, donneurCorrespondant } from "@/lib/rattachement-auto";
 import {
   MAX_OCCURRENCES,
   datesOccurrences,
@@ -205,8 +207,8 @@ function ligneIntervention(v: InterventionFormValues, userId: string) {
     duree_minutes: v.duree_minutes,
     facture_id: v.facture_id ?? null,
     notes: v.notes || null,
-    // Une indisponibilité n'est jamais à facturer.
-    a_facturer: v.type === "indisponibilite" ? false : (v.a_facturer ?? true),
+    // Une indisponibilité ou une visite pour devis n'est jamais à facturer.
+    a_facturer: typeJamaisFacture(v.type) ? false : (v.a_facturer ?? true),
   };
 }
 
@@ -248,6 +250,26 @@ async function synchroniserVisiteLiee(
   revalidatePath(`/maintenance/${lien.contrat_id}`);
 }
 
+/**
+ * Client et donneur d'ordre déduits du descriptif quand ils ne sont pas
+ * renseignés : fiche désignée sans ambiguïté (nom complet ou téléphone),
+ * société dont le repère de planning figure dans le texte. Rien n'est
+ * deviné au doute (lib/rattachement-auto).
+ */
+async function completerRattachement<T extends { client_id?: string | null; donneur_ordre_id?: string | null; description?: string }>(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  v: T,
+): Promise<T> {
+  if ((v.client_id && v.donneur_ordre_id) || !v.description?.trim()) return v;
+  const { data } = await supabase.from("clients").select("id, nom, raison_sociale, telephone, est_donneur_ordre, marqueur_planning");
+  const fiches = data ?? [];
+  return {
+    ...v,
+    client_id: v.client_id || clientCorrespondant(v.description, fiches)?.id || v.client_id,
+    donneur_ordre_id: v.donneur_ordre_id || donneurCorrespondant(v.description, fiches.filter((c) => c.est_donneur_ordre))?.id || v.donneur_ordre_id,
+  };
+}
+
 export async function createInterventionAction(
   values: InterventionFormValues,
 ): Promise<ActionResult<{ id: string }>> {
@@ -258,13 +280,13 @@ export async function createInterventionAction(
       error: parsed.error.issues[0]?.message ?? "Données invalides.",
     };
   }
-  const v = parsed.data;
 
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, error: "Non authentifié." };
+  const v = await completerRattachement(supabase, parsed.data);
 
   const { data, error } = await supabase
     .from("interventions")
@@ -302,23 +324,24 @@ export async function createInterventionSerieAction(
   if (!rec.success) {
     return { ok: false, error: rec.error.issues[0]?.message ?? "Répétition invalide." };
   }
-  const v = parsed.data;
-  if (rec.data.date_fin < v.date_intervention) {
+  const v0 = parsed.data;
+  if (rec.data.date_fin < v0.date_intervention) {
     return { ok: false, error: "La fin de la répétition précède le premier rendez-vous." };
   }
-  if (depassePlafond(v.date_intervention, rec.data)) {
+  if (depassePlafond(v0.date_intervention, rec.data)) {
     return {
       ok: false,
       error: `Trop de rendez-vous (plus de ${MAX_OCCURRENCES}) : rapprochez la date de fin.`,
     };
   }
-  const dates = datesOccurrences(v.date_intervention, rec.data);
+  const dates = datesOccurrences(v0.date_intervention, rec.data);
 
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, error: "Non authentifié." };
+  const v = await completerRattachement(supabase, v0);
 
   const { data: serie, error: erreurSerie } = await supabase
     .from("interventions_series")
@@ -407,7 +430,7 @@ export async function updateInterventionAction(
       duree_minutes: v.duree_minutes,
       facture_id: v.facture_id ?? null,
       notes: v.notes || null,
-      a_facturer: v.type === "indisponibilite" ? false : (v.a_facturer ?? true),
+      a_facturer: typeJamaisFacture(v.type) ? false : (v.a_facturer ?? true),
     })
     .eq("id", id);
 

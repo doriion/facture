@@ -16,6 +16,7 @@ import {
   interventionSchema,
   LABELS_TYPE_INTERVENTION,
   TYPES_INTERVENTION,
+  typeJamaisFacture,
   type InterventionFormInput,
   type InterventionFormValues,
 } from "@/lib/validations/intervention";
@@ -396,6 +397,7 @@ export function InterventionForm({
               </Select>
             </div>
           )}
+          {!typeJamaisFacture(watch("type")) && (
           <div className="md:col-span-2">
             <label className="flex cursor-pointer items-center gap-2 text-sm">
               <input
@@ -412,6 +414,7 @@ export function InterventionForm({
               </span>
             </label>
           </div>
+          )}
           <div className="space-y-1.5">
             <Label htmlFor="duree_minutes">Durée (minutes)</Label>
             <Input

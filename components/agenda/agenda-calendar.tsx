@@ -821,6 +821,7 @@ export function AgendaCalendar({
       <AFacturerPanel
         items={data.aFacturer}
         releves={data.releves}
+        donneurs={data.donneurs}
         nbExternal={stats.nbExternalAFacturer}
         onRattacher={ouvrirRattacher}
         className="max-sm:hidden"
@@ -1272,6 +1273,7 @@ export function AgendaCalendar({
           <AFacturerPanel
             items={data.aFacturer}
             releves={data.releves}
+            donneurs={data.donneurs}
             nbExternal={stats.nbExternalAFacturer}
             onRattacher={() => {
               setAFacturerOuvert(false);

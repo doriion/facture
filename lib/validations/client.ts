@@ -44,6 +44,9 @@ export const clientSchema = z
     // Société donneuse d'ordre (tournées d'entretien) : ses interventions
     // se facturent au mois par relevé, pas une par une.
     est_donneur_ordre: z.boolean().optional(),
+    // Repère de cette société dans ses plannings (« (NAT + ») : un
+    // rendez-vous qui le contient lui est rattaché automatiquement.
+    marqueur_planning: z.string().trim().max(60).optional().or(z.literal("")),
   })
   .superRefine((val, ctx) => {
     // SIRET requis et valide pour les clients pro

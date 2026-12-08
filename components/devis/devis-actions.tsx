@@ -132,7 +132,7 @@ export function DevisActions({
   }
 
   async function changeStatut(
-    next: "brouillon" | "envoye" | "accepte" | "refuse",
+    next: "brouillon" | "envoye" | "accepte" | "refuse" | "sans_reponse",
     successMsg: string,
   ) {
     setPending(next);
@@ -399,7 +399,21 @@ export function DevisActions({
 
       {statut === "expire" && !signee && !factureId && <ProlongerValiditeButton devisId={devisId} />}
 
-      {(statut === "refuse" || statut === "expire") && (
+      {/* Devis périmé ou sans réponse : le classer — signé en vrai, refusé. */}
+      {(statut === "expire" || statut === "sans_reponse") && !signee && !factureId && (
+        <>
+          <Button onClick={() => changeStatut("accepte", "Devis accepté")} disabled={pending === "accepte"}>
+            {pending === "accepte" ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+            Signé, marquer accepté
+          </Button>
+          <Button variant="outline" onClick={() => changeStatut("refuse", "Devis refusé")} disabled={pending === "refuse"}>
+            <ThumbsDown className="size-4" />
+            Marquer refusé
+          </Button>
+        </>
+      )}
+
+      {(statut === "refuse" || statut === "expire" || statut === "sans_reponse") && (
         <Button
           variant="outline"
           onClick={() => changeStatut("brouillon", "Repassé en brouillon")}

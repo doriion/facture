@@ -76,6 +76,8 @@ export type AgendaData = {
   month: number; // 1-12
   /** Par donneur d'ordre : combien d'interventions passées attendent le relevé. */
   releves: ReleveEnAttente[];
+  /** Sociétés donneuses d'ordre (pour rattacher d'un coup des interventions à leur relevé). */
+  donneurs: Array<{ id: string; nom: string }>;
   /** Évènements de la base (interventions, factures, devis, visites) sur la fenêtre. */
   events: AgendaEvent[];
   /**
@@ -131,7 +133,7 @@ export async function getAgendaEvents(
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { year, month, events: [], aFacturer: [], releves: [], fenetre };
+  if (!user) return { year, month, events: [], aFacturer: [], releves: [], donneurs: [], fenetre };
 
   const ws = fenetre.debut;
   const we = fenetre.fin;
@@ -376,8 +378,10 @@ export async function getAgendaEvents(
     }
   }
   const releves = [...parDonneur.values()].sort((a, b) => b.nb - a.nb);
+  const { data: donneursRows } = await supabase.from("clients").select("id, nom").eq("est_donneur_ordre", true).order("nom");
+  const donneurs = (donneursRows ?? []) as Array<{ id: string; nom: string }>;
 
-  return { year, month, events, aFacturer, releves, fenetre };
+  return { year, month, events, aFacturer, releves, donneurs, fenetre };
 }
 
 /**

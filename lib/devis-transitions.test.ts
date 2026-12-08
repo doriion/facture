@@ -14,6 +14,7 @@ const STATUTS_AFFICHES = [
   "brouillon",
   "envoye",
   "expire",
+  "sans_reponse",
   "refuse",
   "accepte",
 ] as const;
@@ -42,7 +43,9 @@ describe("transitionDevisAutorisee — matrice complète", () => {
   const attendues: Record<string, string[]> = {
     brouillon: ["envoye"],
     envoye: ["accepte", "refuse", "brouillon"],
-    expire: ["brouillon"],
+    // Un devis sans suite se classe : signé en vrai, refusé, ou repris.
+    expire: ["accepte", "refuse", "brouillon"],
+    sans_reponse: ["accepte", "refuse", "brouillon"],
     refuse: ["brouillon"],
     accepte: ["brouillon"],
   };

@@ -313,4 +313,5 @@ export const LABELS_STATUT_DEVIS = {
   accepte: "Accepté",
   refuse: "Refusé",
   expire: "Expiré",
+  sans_reponse: "Sans réponse",
 } as const;

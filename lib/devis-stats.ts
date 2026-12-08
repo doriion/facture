@@ -5,9 +5,9 @@
 
 /**
  * Taux d'acceptation des devis en % entier, ou null quand AUCUN devis
- * n'est « décidable » (envoyé, accepté ou refusé) : un 0 % sans
- * dénominateur est trompeur, l'UI affiche « — ». Les brouillons et
- * expirés ne comptent ni au numérateur ni au dénominateur.
+ * n'est « décidable » (envoyé, accepté, refusé ou sans réponse) : un
+ * 0 % sans dénominateur est trompeur, l'UI affiche « — ». Les brouillons
+ * ne comptent ni au numérateur ni au dénominateur.
  */
 export function computeTauxConversionDevis(
   statuts: Array<{ statut: string }>,
@@ -18,7 +18,7 @@ export function computeTauxConversionDevis(
     if (d.statut === "accepte") {
       accepte += 1;
       decidables += 1;
-    } else if (d.statut === "refuse" || d.statut === "envoye") {
+    } else if (d.statut === "refuse" || d.statut === "envoye" || d.statut === "sans_reponse") {
       decidables += 1;
     }
   }
