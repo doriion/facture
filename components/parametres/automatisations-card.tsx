@@ -266,7 +266,7 @@ export function AutomatisationsCard({
                     <p className="font-medium">
                       {formatDateFr(j.date_execution)} — {j.tache}
                       {j.dry_run && (
-                        <span className="ml-1 rounded bg-amber-500/15 px-1 py-0.5 text-[10px] text-amber-700">
+                        <span className="ml-1 rounded bg-amber-500/15 px-1 py-0.5 text-[0.625rem] text-amber-700">
                           simulation
                         </span>
                       )}

@@ -100,7 +100,7 @@ export function CotisationsCard({
           </div>
         )}
 
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-[0.6875rem] text-muted-foreground">
           Estimation indicative sur l'encaissé (base URSSAF). Taux
           modifiables dans{" "}
           <Link href="/parametres" className="underline underline-offset-2">

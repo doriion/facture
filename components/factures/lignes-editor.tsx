@@ -445,7 +445,7 @@ export function LignesEditor<T extends FieldValues>({
                 <div className="space-y-2 px-3 py-3 sm:flex sm:items-start sm:gap-2 sm:space-y-0 sm:py-2">
                   {/* Désignation + nature URSSAF */}
                   <div className="space-y-1 sm:flex-1">
-                    <span className="block text-[11px] font-medium uppercase tracking-wide text-muted-foreground sm:hidden">
+                    <span className="block text-[0.6875rem] font-medium uppercase tracking-wide text-muted-foreground sm:hidden">
                       Ligne #{index + 1}
                     </span>
                     {/* Auto-complétion sur le catalogue : deux lettres
@@ -506,7 +506,7 @@ export function LignesEditor<T extends FieldValues>({
                   {/* Quantité + Prix : côte à côte sur mobile, inline desktop */}
                   <div className="grid grid-cols-2 gap-2 sm:contents">
                     <div className="space-y-1 sm:w-20">
-                      <span className="block text-[11px] text-muted-foreground sm:hidden">
+                      <span className="block text-[0.6875rem] text-muted-foreground sm:hidden">
                         Quantité
                       </span>
                       {/* Focus = tout sélectionné : sur une ligne qui a
@@ -526,7 +526,7 @@ export function LignesEditor<T extends FieldValues>({
                       )}
                     </div>
                     <div className="space-y-1 sm:w-24">
-                      <span className="block text-[11px] text-muted-foreground sm:hidden">
+                      <span className="block text-[0.6875rem] text-muted-foreground sm:hidden">
                         {assujettiTva ? "P.U. HT (€)" : "P.U. (€)"}
                       </span>
                       <Input
@@ -548,7 +548,7 @@ export function LignesEditor<T extends FieldValues>({
 
                   {/* Total ligne + bouton supprimer */}
                   <div className="flex items-center justify-between gap-2 border-t pt-2 sm:w-auto sm:border-t-0 sm:pt-0 sm:contents">
-                    <span className="text-[11px] uppercase tracking-wide text-muted-foreground sm:hidden">
+                    <span className="text-[0.6875rem] uppercase tracking-wide text-muted-foreground sm:hidden">
                       Total
                     </span>
                     <div className="flex items-center gap-1 sm:contents">
@@ -575,7 +575,7 @@ export function LignesEditor<T extends FieldValues>({
                 {afficherCouts && (
                   <div className="flex flex-wrap items-end gap-2 border-t border-dashed border-amber-300/60 bg-amber-500/5 px-3 py-2 dark:border-amber-800/60">
                     <div className="space-y-0.5">
-                      <span className="block text-[11px] text-muted-foreground">
+                      <span className="block text-[0.6875rem] text-muted-foreground">
                         Prix d'achat TTC (coût réel)
                       </span>
                       <Input
@@ -590,7 +590,7 @@ export function LignesEditor<T extends FieldValues>({
                       />
                     </div>
                     <div className="space-y-0.5">
-                      <span className="block text-[11px] text-muted-foreground">
+                      <span className="block text-[0.6875rem] text-muted-foreground">
                         Fournisseur
                       </span>
                       <Input

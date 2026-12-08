@@ -59,7 +59,7 @@ export function DevisTable({ devis }: { devis: DevisRow[] }) {
                     {d.numero}
                   </Link>
                   {d.facture_id && (
-                    <span className="ml-2 text-[10px] font-sans uppercase tracking-wide text-primary">
+                    <span className="ml-2 text-[0.625rem] font-sans uppercase tracking-wide text-primary">
                       Facturé
                     </span>
                   )}
@@ -127,7 +127,7 @@ export function DevisTable({ devis }: { devis: DevisRow[] }) {
                   {d.numero}
                 </Link>
                 {d.facture_id && (
-                  <p className="text-[10px] uppercase tracking-wide text-primary">
+                  <p className="text-[0.625rem] uppercase tracking-wide text-primary">
                     Facturé
                   </p>
                 )}

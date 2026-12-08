@@ -120,7 +120,7 @@ export function CalculateurEntretien({
                       {ligne ? (
                         <>
                           <span className="font-medium">{formatEuros(ligne.total)}</span>
-                          <span className="block text-[11px] text-muted-foreground">
+                          <span className="block text-[0.6875rem] text-muted-foreground">
                             {ligne.quantite} × {formatEuros(ligne.prixUnitaire)}
                           </span>
                         </>
@@ -213,7 +213,7 @@ export function CalculateurEntretien({
             {formatEuros(calcul.total)}
           </span>
         </div>
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-[0.6875rem] text-muted-foreground">
           Montants nets — {mentionTvaFranchise()}. Aucune TVA ajoutée.
         </p>
         {onValider && (

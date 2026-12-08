@@ -952,7 +952,7 @@ export function AgendaCalendar({
                   <div className="mb-1 flex items-center justify-between">
                     <span
                       className={cn(
-                        "inline-flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-medium",
+                        "inline-flex h-6 w-6 items-center justify-center rounded-full text-[0.6875rem] font-medium",
                         isToday && "bg-primary text-primary-foreground",
                         !isToday && (isHoliday || isWeekend) && "font-semibold",
                       )}
@@ -982,7 +982,7 @@ export function AgendaCalendar({
                             }
                           }}
                           title="Voir tous les rendez-vous de ce jour"
-                          className="hidden rounded px-1 text-[10px] text-muted-foreground hover:bg-accent hover:text-foreground sm:inline"
+                          className="hidden rounded px-1 text-[0.625rem] text-muted-foreground hover:bg-accent hover:text-foreground sm:inline"
                         >
                           +{dayEvents.length - 3}
                         </button>
@@ -996,7 +996,7 @@ export function AgendaCalendar({
                     </div>
                   </div>
                   {holidayName && isCurrentMonth && (
-                    <div className="mb-1 truncate text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                    <div className="mb-1 truncate text-[0.625rem] font-medium uppercase tracking-wide text-muted-foreground">
                       {holidayName}
                     </div>
                   )}
@@ -1005,7 +1005,7 @@ export function AgendaCalendar({
                       const isIntervention = e.kind === "intervention";
                       const styleEv = eventStyle(e, couleurs, couleursEvenements, todayYmd);
                       const commonClass = cn(
-                        "block w-full text-left line-clamp-1 break-words rounded px-1 py-0.5 pr-4 text-[10px] leading-tight transition-[filter] hover:brightness-95 dark:hover:brightness-110 sm:line-clamp-2 sm:px-1.5 sm:pr-4 sm:text-[11px]",
+                        "block w-full text-left line-clamp-1 break-words rounded px-1 py-0.5 pr-4 text-[0.625rem] leading-tight transition-[filter] hover:brightness-95 dark:hover:brightness-110 sm:line-clamp-2 sm:px-1.5 sm:pr-4 sm:text-[0.6875rem]",
                         // Liseré discret : une couleur très sombre reste
                         // repérable sur le fond du mode sombre (et une
                         // très claire sur le mode clair).
@@ -1321,14 +1321,14 @@ function StatCard({
   return (
     <Card className={tone === "warning" ? "border-amber-400" : undefined}>
       <CardContent className="p-3 sm:p-4">
-        <div className="text-[10px] uppercase tracking-wide text-muted-foreground sm:text-xs">
+        <div className="text-[0.625rem] uppercase tracking-wide text-muted-foreground sm:text-xs">
           {label}
         </div>
         <div className="mt-1 text-xl font-semibold tabular-nums sm:text-2xl">
           {value}
         </div>
         {hint && (
-          <div className="mt-0.5 text-[10px] text-muted-foreground sm:text-xs">
+          <div className="mt-0.5 text-[0.625rem] text-muted-foreground sm:text-xs">
             {hint}
           </div>
         )}
@@ -1339,7 +1339,7 @@ function StatCard({
 
 function Legend({ couleurs }: { couleurs: AgendaCouleurs }) {
   return (
-    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+    <div className="flex flex-wrap items-center gap-1.5 text-[0.6875rem]">
       {CATEGORY_ORDER.map((cat) => (
         <LegendDot key={cat} couleur={couleurs[cat]} label={CATEGORY_LABELS[cat]} />
       ))}

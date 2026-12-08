@@ -276,7 +276,7 @@ export function InterventionPhotos({
                     URL expirée
                   </div>
                 )}
-                <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/70 to-transparent px-2 py-1 text-[10px] text-white">
+                <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/70 to-transparent px-2 py-1 text-[0.625rem] text-white">
                   <span className="font-medium uppercase tracking-wide">
                     {MOMENT_LABELS[photo.moment ?? "autre"]}
                   </span>
@@ -312,7 +312,7 @@ export function InterventionPhotos({
                   </AlertDialog>
                 </div>
                 {photo.legende && (
-                  <div className="absolute inset-x-0 top-0 bg-gradient-to-b from-black/60 to-transparent px-2 py-1 text-[10px] text-white">
+                  <div className="absolute inset-x-0 top-0 bg-gradient-to-b from-black/60 to-transparent px-2 py-1 text-[0.625rem] text-white">
                     <span className="line-clamp-1">{photo.legende}</span>
                   </div>
                 )}

@@ -96,12 +96,12 @@ export function SelecteurCouleur({
       </div>
       <div className="flex items-center gap-2 text-xs">
         <span
-          className="inline-block max-w-56 truncate rounded px-1.5 py-0.5 text-[11px] leading-tight"
+          className="inline-block max-w-56 truncate rounded px-1.5 py-0.5 text-[0.6875rem] leading-tight"
           style={styleEvenement(affiche)}
         >
           {apercu}
         </span>
-        <span className="font-mono text-[11px] text-muted-foreground">
+        <span className="font-mono text-[0.6875rem] text-muted-foreground">
           {auto?.actif ? "couleur du type" : hex}
         </span>
       </div>

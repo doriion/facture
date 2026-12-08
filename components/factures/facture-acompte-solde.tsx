@@ -151,7 +151,7 @@ export function FactureAcompteSolde({
               >
                 <div className="flex items-center gap-2">
                   <span className="font-mono font-medium">{e.numero}</span>
-                  <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+                  <span className="rounded bg-muted px-1.5 py-0.5 text-[0.625rem] uppercase tracking-wide text-muted-foreground">
                     {e.type_facture === "acompte"
                       ? e.pourcentage_acompte
                         ? `Acompte ${e.pourcentage_acompte}%`

@@ -23,6 +23,13 @@ const config: Config = {
       fontFamily: {
         sans: ["var(--font-inter)", "system-ui", "sans-serif"],
       },
+      // Lisibilité : les deux tailles les plus utilisées (text-xs, text-sm)
+      // montent d'un point (13 / 15 px au lieu de 12 / 14) avec un
+      // interligne un peu plus aéré. Le reste de l'échelle est inchangé.
+      fontSize: {
+        xs: ["0.8125rem", { lineHeight: "1.2rem" }],
+        sm: ["0.9375rem", { lineHeight: "1.4rem" }],
+      },
       colors: {
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",

@@ -118,7 +118,7 @@ export function DeclarationUrssafCard({
                 : "rounded-md border p-3"
             }
           >
-            <p className="text-[10px] uppercase tracking-wide text-muted-foreground sm:text-xs">
+            <p className="text-[0.625rem] uppercase tracking-wide text-muted-foreground sm:text-xs">
               {LABELS_CASE_URSSAF[nature]}
             </p>
             <div className="mt-1 flex items-center justify-between gap-2">

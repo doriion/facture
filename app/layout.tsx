@@ -8,6 +8,7 @@ import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
 import { PRINCIPAL } from "@/lib/theme";
 import { scriptAppliquerTheme } from "@/lib/theme-mode";
+import { scriptAppliquerAffichage } from "@/lib/affichage";
 import { NOM_APPLICATION } from "@/lib/marque";
 
 const inter = Inter({
@@ -75,6 +76,9 @@ export default function RootLayout({
         <script
           dangerouslySetInnerHTML={{ __html: scriptAppliquerTheme() }}
         />
+        {/* Taille du texte et contraste choisis sur cet appareil, avant
+            le premier affichage (même raison : pas de saut de taille). */}
+        <script dangerouslySetInnerHTML={{ __html: scriptAppliquerAffichage() }} />
       </head>
       <body className="font-sans antialiased">
         {children}
