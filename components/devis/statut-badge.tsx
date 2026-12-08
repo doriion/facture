@@ -10,6 +10,7 @@ const variantByStatut: Record<
   accepte: "success",
   refuse: "destructive",
   expire: "warning",
+  sans_reponse: "secondary",
 };
 
 export function StatutBadgeDevis({ statut }: { statut: string }) {

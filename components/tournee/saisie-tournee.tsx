@@ -267,7 +267,10 @@ export function SaisieTournee({ dateParDefaut, donneursOrdre = [] }: { dateParDe
                         <div className="grid flex-1 gap-2 sm:grid-cols-[6.5rem_5rem_1fr]">
                           <Input type="date" value={l.date} onChange={(e) => maj(l.cle, { date: e.target.value })} aria-label="Date" />
                           <Input value={l.heure ?? ""} onChange={(e) => maj(l.cle, { heure: e.target.value.trim() ? e.target.value : null })} placeholder="Heure" aria-label="Heure" />
-                          <Input value={l.nom} onChange={(e) => maj(l.cle, { nom: e.target.value })} aria-label="Nom" className="font-medium" />
+                          <div className="flex items-center gap-2">
+                            <Input value={l.nom} onChange={(e) => maj(l.cle, { nom: e.target.value })} aria-label="Nom" className="font-medium" />
+                            {l.visite_devis && <span className="shrink-0 rounded-full border px-2 py-0.5 text-xs text-muted-foreground">Visite devis</span>}
+                          </div>
                           <Input value={l.adresse ?? ""} onChange={(e) => maj(l.cle, { adresse: e.target.value || null })} placeholder="Adresse" aria-label="Adresse" className="sm:col-span-2" />
                           <div className="grid grid-cols-[5rem_1fr] gap-2">
                             <Input value={l.code_postal ?? ""} onChange={(e) => maj(l.cle, { code_postal: e.target.value || null })} placeholder="CP" aria-label="Code postal" />

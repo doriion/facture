@@ -27,7 +27,18 @@ export type RdvTournee = {
   telephone: string | null;
   /** Texte d'origine (devient le descriptif du rendez-vous). */
   texte: string;
+  /** « Devis Dupont… » : passage pour chiffrer, jamais à facturer. */
+  visite_devis: boolean;
 };
+
+/**
+ * Le rendez-vous est une visite pour devis quand son texte commence par
+ * « Devis » (ou « RDV devis »), ou mentionne « visite devis ».
+ */
+export function estVisiteDevis(texte: string): boolean {
+  const premiere = texte.split(/\r?\n/).map((l) => l.trim()).find(Boolean) ?? "";
+  return /^(rdv\s+)?devis\b/i.test(premiere) || /\bvisite\s+(pour\s+)?devis\b/i.test(texte);
+}
 
 const MOIS: Record<string, number> = {
   janvier: 1, janv: 1, fevrier: 2, février: 2, fev: 2, fév: 2, mars: 3, avril: 4, avr: 4, mai: 5, juin: 6, juillet: 7, juil: 7, aout: 8, août: 8, septembre: 9, sept: 9, octobre: 10, oct: 10, novembre: 11, nov: 11, decembre: 12, décembre: 12, dec: 12, déc: 12,
@@ -186,7 +197,8 @@ export function parserTournee(texte: string, options: { dateParDefaut: string })
         .split(/\r?\n|\s*[;,]\s*|\s+[—–|]\s+|\s*\(.*?\)\s*/)
         .map(nettoyer)
         .filter(Boolean);
-      const nom = candidats.find((c) => ressembleANom(c)) ?? null;
+      // « Devis » seul en tête n'est pas un nom : le client vient après.
+      const nom = candidats.find((c) => ressembleANom(c) && !/^(rdv\s+)?devis$/i.test(c)) ?? null;
       if (!nom) return null;
       const adresse = adresseBrute ? separerVilleMajuscules(decomposerAdresse(adresseBrute)) : { adresse_ligne1: null, code_postal: null, ville: null };
       return {
@@ -198,6 +210,7 @@ export function parserTournee(texte: string, options: { dateParDefaut: string })
         ville: adresse.ville,
         telephone,
         texte: bloc,
+        visite_devis: estVisiteDevis(bloc),
       } satisfies RdvTournee;
     })
     .filter((r): r is RdvTournee => r !== null);

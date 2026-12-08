@@ -11,6 +11,8 @@ import { jobVisitesSuivi } from "@/lib/cron/jobs/visites-suivi";
 import { jobRecapMatin } from "@/lib/cron/jobs/recap-matin";
 import { jobRelancesDevis } from "@/lib/cron/jobs/relances-devis";
 import { jobReleveMensuel } from "@/lib/cron/jobs/releve-mensuel";
+import { jobRattachementAuto } from "@/lib/cron/jobs/rattachement-auto";
+import { jobDevisSansReponse } from "@/lib/cron/jobs/devis-sans-reponse";
 
 /**
  * Registre des tâches orchestrées par /api/cron/quotidien (UN SEUL
@@ -19,6 +21,10 @@ import { jobReleveMensuel } from "@/lib/cron/jobs/releve-mensuel";
  */
 export const JOBS: JobDef[] = [
   jobSauvegarde,
+  // Rangement d'abord : fiches rattachées et devis classés avant que les
+  // relances, les tâches et le récap ne comptent ce qui reste.
+  jobRattachementAuto,
+  jobDevisSansReponse,
   jobRelances,
   jobRelancesDevis,
   jobRappels,

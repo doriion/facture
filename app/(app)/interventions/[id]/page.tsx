@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CalendarPlus, FileText, Receipt, Repeat, Snowflake } from "lucide-react";
+import { ArrowLeft, CalendarPlus, FileSignature, FileText, Receipt, Repeat, Snowflake } from "lucide-react";
 
 import { listClients, listDonneursOrdre } from "@/lib/actions/clients";
 import { getIntervention } from "@/lib/actions/interventions";
@@ -133,6 +133,15 @@ export default async function EditInterventionPage(
                 <Link href={`/factures/${facture.id}`}>
                   <FileText className="size-4" />
                   Voir la facture
+                </Link>
+              </Button>
+            ) : intervention.type === "visite_devis" ? (
+              /* Visite pour chiffrer : la suite n'est pas une facture mais
+                 un devis, client et adresse déjà remplis. */
+              <Button asChild>
+                <Link href={`/devis/nouveau?visite=${intervention.id}`}>
+                  <FileSignature className="size-4" />
+                  Créer le devis
                 </Link>
               </Button>
             ) : (

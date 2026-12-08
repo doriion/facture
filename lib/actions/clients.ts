@@ -214,6 +214,7 @@ export async function createClientAction(
       telephone: v.telephone || null,
       notes: v.notes || null,
       est_donneur_ordre: v.est_donneur_ordre ?? false,
+      marqueur_planning: v.est_donneur_ordre && v.marqueur_planning ? v.marqueur_planning : null,
     })
     .select("id")
     .single();
@@ -259,6 +260,7 @@ export async function updateClientAction(
       telephone: v.telephone || null,
       notes: v.notes || null,
       est_donneur_ordre: v.est_donneur_ordre ?? false,
+      marqueur_planning: v.est_donneur_ordre && v.marqueur_planning ? v.marqueur_planning : null,
     })
     .eq("id", id);
 

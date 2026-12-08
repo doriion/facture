@@ -1,4 +1,5 @@
 import { statutIntervention } from "@/lib/interventions-helpers";
+import { estAClasser } from "@/lib/devis-classement";
 /**
  * Filtres des listes (factures, devis, clients, interventions) — logique
  * PURE, testée dans filtres-listes.test.ts.
@@ -71,7 +72,7 @@ export function filtrerFactures<T extends DocumentFiltrable>(
 export function filtrerDevis<T extends DocumentFiltrable>(devis: T[], f: FiltresDocuments): T[] {
   return devis.filter(
     (x) =>
-      (TOUS(f.statut) ? x.statut_affichage !== "expire" : x.statut_affichage === f.statut) &&
+      (TOUS(f.statut) ? !estAClasser(x.statut_affichage) : x.statut_affichage === f.statut) &&
       (TOUS(f.type) || x.type_activite === f.type) &&
       contient([x.numero, x.notes, x.client?.nom], f.search ?? ""),
   );
@@ -161,7 +162,7 @@ export function filtrerProduits<T extends ProduitFiltrable>(
   });
 }
 
-/** Nombre de devis expirés (masqués par défaut), pour le lien « voir les expirés ». */
+/** Nombre de devis à classer (expirés ou sans réponse, masqués par défaut). */
 export function nbDevisExpires<T extends { statut_affichage: string }>(devis: T[]): number {
-  return devis.filter((d) => d.statut_affichage === "expire").length;
+  return devis.filter((d) => estAClasser(d.statut_affichage)).length;
 }

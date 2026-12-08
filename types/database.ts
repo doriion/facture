@@ -25,6 +25,7 @@ export type Database = {
           created_at: string;
           email: string | null;
           est_donneur_ordre: boolean;
+          marqueur_planning: string | null;
           id: string;
           nom: string;
           notes: string | null;
@@ -44,6 +45,7 @@ export type Database = {
           created_at?: string;
           email?: string | null;
           est_donneur_ordre?: boolean;
+          marqueur_planning?: string | null;
           id?: string;
           nom: string;
           notes?: string | null;
@@ -63,6 +65,7 @@ export type Database = {
           created_at?: string;
           email?: string | null;
           est_donneur_ordre?: boolean;
+          marqueur_planning?: string | null;
           id?: string;
           nom?: string;
           notes?: string | null;

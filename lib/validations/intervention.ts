@@ -10,6 +10,9 @@ export const TYPES_INTERVENTION = [
   // Vacances, perso, formation : dans l'agenda, mais ni à facturer ni
   // dans les chiffres.
   "indisponibilite",
+  // Passage chez un prospect pour chiffrer : jamais à facturer, la
+  // suite est un devis.
+  "visite_devis",
 ] as const;
 
 export type TypeIntervention = (typeof TYPES_INTERVENTION)[number];
@@ -20,7 +23,13 @@ export const LABELS_TYPE_INTERVENTION = {
   entretien: "Entretien",
   autre: "Autre",
   indisponibilite: "Indisponible (perso, vacances)",
+  visite_devis: "Visite pour devis",
 } as const;
+
+/** Types qui n'ont jamais rien à facturer (le formulaire ne pose pas la question). */
+export function typeJamaisFacture(type: string): boolean {
+  return type === "indisponibilite" || type === "visite_devis";
+}
 
 /**
  * Schéma intervention — suivi chantier + traçabilité fluides frigorigènes

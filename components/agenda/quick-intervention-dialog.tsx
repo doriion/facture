@@ -45,6 +45,7 @@ import {
   type InterventionFormValues,
   TYPES_INTERVENTION,
   LABELS_TYPE_INTERVENTION,
+  typeJamaisFacture,
 } from "@/lib/validations/intervention";
 import { Button } from "@/components/ui/button";
 import {
@@ -737,6 +738,7 @@ export function QuickInterventionDialog({
           )}
 
           {/* Tout ce qui est sur le planning n'est pas à facturer */}
+          {!typeJamaisFacture(watch("type")) && (
           <label className="flex cursor-pointer items-center gap-2 text-sm">
             <input
               type="checkbox"
@@ -751,6 +753,7 @@ export function QuickInterventionDialog({
               </span>
             </span>
           </label>
+          )}
         </form>
 
         {/* min-w-0 + flex-wrap : en mode édition, les quatre boutons ne

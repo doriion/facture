@@ -201,6 +201,15 @@ export function ClientFormDialog({
                   <span className="ml-1 text-xs text-muted-foreground">(tournées faites pour cette société : facturées au mois par un relevé, pas une par une)</span>
                 </span>
               </label>
+              {watch("est_donneur_ordre") === true && (
+                <div className="mt-2 space-y-1.5">
+                  <Label htmlFor="marqueur_planning">Repère dans les plannings</Label>
+                  <Input id="marqueur_planning" placeholder="ex. (NAT +" {...register("marqueur_planning")} />
+                  <p className="text-xs text-muted-foreground">
+                    Un rendez-vous dont le texte contient ce repère est rattaché à cette société automatiquement (relevé mensuel).
+                  </p>
+                </div>
+              )}
             </div>
           )}
 
@@ -303,5 +312,6 @@ function defaultValuesFromClient(client?: Client): ClientFormValues {
     telephone: client?.telephone ?? "",
     notes: client?.notes ?? "",
     est_donneur_ordre: client?.est_donneur_ordre ?? false,
+    marqueur_planning: client?.marqueur_planning ?? "",
   };
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import Link from "next/link";
 
 import { filtrerDevis, nbDevisExpires } from "@/lib/filtres-listes";
 import { DevisTable } from "@/components/devis/devis-table";
@@ -33,10 +34,10 @@ export function DevisListe({ devis, initial }: { devis: Devis[]; initial: Filtre
       <DevisToolbar filtres={filtres} onChange={setFiltres} />
       {expiresMasques && (
         <p className="text-xs text-muted-foreground">
-          {expires} devis expiré{expires > 1 ? "s" : ""} masqué{expires > 1 ? "s" : ""}.{" "}
-          <button type="button" className="underline hover:text-foreground" onClick={() => setFiltres({ ...filtres, statut: "expire" })}>
-            Les voir
-          </button>
+          {expires} devis sans suite masqué{expires > 1 ? "s" : ""} (expirés, sans réponse).{" "}
+          <Link href="/devis/a-classer" className="font-medium text-foreground underline">
+            Les classer
+          </Link>
         </p>
       )}
       <DevisTable devis={filtrees} />

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Copy, Download, ExternalLink, Link2, Loader2, MapPin, Move, Navigation, Palette, Pencil, Phone, Repeat, Search, Trash2, UserPlus, XCircle } from "lucide-react";
+import { CheckCircle2, Copy, Download, ExternalLink, FileSignature, Link2, Loader2, MapPin, Move, Navigation, Palette, Pencil, Phone, Repeat, Search, Trash2, UserPlus, XCircle } from "lucide-react";
 import { toast } from "sonner";
 
 import { appelerAction } from "@/lib/appel-action";
@@ -307,6 +307,14 @@ export function EvenementDetailSheet({
               )}
               {/* Fin d'intervention en un écran : photos, signature,
                   facture en un tap ou « rien à facturer ». */}
+              {e.kind === "intervention" && e.type_activite === "visite_devis" && (
+                <Button asChild size="lg" className="col-span-2">
+                  <Link href={`/devis/nouveau?visite=${e.id}`}>
+                    <FileSignature className="size-4" />
+                    Créer le devis
+                  </Link>
+                </Button>
+              )}
               {e.kind === "intervention" && !e.facture_emise && e.a_facturer !== false && (
                 <Button asChild size="lg" className="col-span-2">
                   <Link href={`/interventions/${e.id}/cloture`}>

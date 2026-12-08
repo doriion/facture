@@ -5,7 +5,8 @@ import { z } from "zod";
 
 import { createClient } from "@/lib/supabase/server";
 import { enregistrerClientDetecteAction } from "@/lib/actions/clients-agenda";
-import { TYPES_INTERVENTION } from "@/lib/validations/intervention";
+import { TYPES_INTERVENTION, typeJamaisFacture } from "@/lib/validations/intervention";
+import { clientCorrespondant, donneurCorrespondant } from "@/lib/rattachement-auto";
 
 type ActionResult<T = void> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -18,6 +19,7 @@ const rdvSchema = z.object({
   ville: z.string().trim().max(100).nullable(),
   telephone: z.string().trim().max(30).nullable(),
   texte: z.string().trim().max(2000),
+  visite_devis: z.boolean().optional(),
 });
 
 const tourneeSchema = z.object({
@@ -55,12 +57,22 @@ export async function creerTourneeAction(input: TourneeInput): Promise<ActionRes
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, error: "Non authentifié." };
 
+  // Fiches existantes (rattachement sûr par nom ou téléphone quand on ne
+  // crée pas de client) et donneurs d'ordre avec leur repère de planning.
+  const { data: fiches } = await supabase.from("clients").select("id, nom, raison_sociale, telephone, est_donneur_ordre, marqueur_planning");
+  const toutes = fiches ?? [];
+  const donneurs = toutes.filter((c) => c.est_donneur_ordre);
+
   let crees = 0;
   let clientsCrees = 0;
   let clientsRepris = 0;
   const echecs: string[] = [];
   for (const r of v.rdv) {
     let clientId: string | null = null;
+    if (!v.creerClients) {
+      clientId = clientCorrespondant(r.texte, toutes)?.id ?? null;
+      if (clientId) clientsRepris += 1;
+    }
     if (v.creerClients) {
       const c = await enregistrerClientDetecteAction({
         nom: r.nom,
@@ -84,10 +96,10 @@ export async function creerTourneeAction(input: TourneeInput): Promise<ActionRes
       date_intervention: r.date,
       heure_debut: r.heure ? `${r.heure}:00` : null,
       heure_fin: r.heure ? `${heureFin(r.heure, v.dureeMinutes)}:00` : null,
-      type: v.type,
+      type: r.visite_devis ? "visite_devis" : v.type,
       description: r.texte.slice(0, 2000),
-      a_facturer: v.aFacturer,
-      donneur_ordre_id: v.donneurOrdreId ?? null,
+      a_facturer: r.visite_devis || typeJamaisFacture(v.type) ? false : v.aFacturer,
+      donneur_ordre_id: v.donneurOrdreId ?? donneurCorrespondant(r.texte, donneurs)?.id ?? null,
     });
     if (error) echecs.push(`${r.nom} (${r.date}) : ${error.message}`);
     else crees += 1;

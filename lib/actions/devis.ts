@@ -463,7 +463,7 @@ export async function updateDevisAction(
  */
 export async function setDevisStatutAction(
   id: string,
-  statut: "brouillon" | "envoye" | "accepte" | "refuse",
+  statut: "brouillon" | "envoye" | "accepte" | "refuse" | "sans_reponse",
 ): Promise<ActionResult> {
   const supabase = await createClient();
   const { data: existant } = await supabase

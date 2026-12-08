@@ -85,6 +85,29 @@ export async function rattacherSansClientAuDonneurAction(donneurId: string): Pro
 }
 
 /** L'intervention n'est pas pour ce donneur d'ordre : elle redevient une intervention à facturer normalement. */
+/**
+ * Plusieurs interventions choisies dans « À facturer » : elles sont
+ * pour ce donneur d'ordre (elles passent sur son relevé mensuel).
+ */
+export async function rattacherInterventionsAuDonneurAction(ids: string[], donneurId: string): Promise<ActionResult<{ nb: number }>> {
+  if (!z.string().uuid().safeParse(donneurId).success) return { ok: false, error: "Donneur d'ordre invalide." };
+  const propres = ids.filter((id) => z.string().uuid().safeParse(id).success).slice(0, 200);
+  if (propres.length === 0) return { ok: false, error: "Aucune intervention choisie." };
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("interventions")
+    .update({ donneur_ordre_id: donneurId })
+    .in("id", propres)
+    .is("facture_id", null)
+    .is("supprime_le", null)
+    .select("id");
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/agenda");
+  revalidatePath("/interventions");
+  revalidatePath("/factures/releve");
+  return { ok: true, data: { nb: data?.length ?? 0 } };
+}
+
 export async function retirerDuReleveAction(interventionId: string): Promise<ActionResult> {
   const supabase = await createClient();
   const { error } = await supabase.from("interventions").update({ donneur_ordre_id: null }).eq("id", interventionId).is("facture_id", null);
