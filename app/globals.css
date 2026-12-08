@@ -17,6 +17,10 @@
  */
 @layer base {
   :root {
+    /* Les contrôles natifs (liste d'un <select>, sélecteur de date) suivent
+       le thème : sans ça, en mode sombre, la liste s'ouvrait blanche avec
+       le texte blanc hérité — illisible. */
+    color-scheme: light;
     --background: 0 0% 100%;
     --foreground: 222 14% 12%;
 
@@ -51,6 +55,7 @@
   }
 
   .dark {
+    color-scheme: dark;
     --background: 222 14% 8%;
     --foreground: 210 20% 98%;
 
@@ -167,4 +172,12 @@ html[data-contraste="fort"].dark {
   --muted-foreground: 215 20% 82%;
   --border: 215 14% 32%;
   --input: 215 14% 32%;
+}
+
+/* Un <select> natif garde toujours le fond et le texte du thème : ses
+   options restent lisibles quel que soit le rendu du navigateur. */
+select,
+select option {
+  background-color: hsl(var(--background));
+  color: hsl(var(--foreground));
 }
