@@ -13,8 +13,8 @@ import { getFrenchHolidays } from "@/lib/holidays-fr";
 import { horairesParDefaut, type HorairesVisites } from "@/lib/horaires-visites";
 import { heureLisible } from "@/lib/visite-entretien";
 
-/** Nombre de jours montrés sur le lien public, à partir de demain. */
-export const HORIZON_PLANNING_JOURS = 120;
+/** Nombre de jours montrés sur le lien public, à partir de demain : un an. */
+export const HORIZON_PLANNING_JOURS = 365;
 /** Jours au plus dans un envoi du formulaire. */
 export const MAX_JOURS_PAR_DEMANDE = 15;
 /** Demandes en attente au plus : au-delà, le lien n'en accepte plus. */
