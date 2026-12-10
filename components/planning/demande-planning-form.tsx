@@ -17,18 +17,27 @@ import { Textarea } from "@/components/ui/textarea";
 const plageCourte = (p: { debut: string; fin: string }) =>
   `${heureLisible(p.debut)}–${heureLisible(p.fin)}`.replace(/ /g, "");
 
-/** Ce que le visiteur a déjà rempli, gardé sur son téléphone : il ne le retape pas. */
+/**
+ * Ce que le visiteur a déjà rempli (nom, contact, couleur), gardé sur
+ * son téléphone dès qu'il le tape : il ne le retape pas, et sa couleur
+ * reste la sienne pour toutes ses demandes suivantes.
+ */
 const CLE_IDENTITE = "facture-ae:planning-identite";
 /** Les demandes qu'il a envoyées (identifiants de lot), pour lui montrer où elles en sont. */
 const CLE_LOTS = "facture-ae:planning-lots";
 
 type Identite = { nom: string; contact: string; couleur: string };
+const identiteValide = (i: Partial<Identite> | null | undefined): i is Identite =>
+  !!i && typeof i.nom === "string" && typeof i.contact === "string" && typeof i.couleur === "string" && /^#[0-9a-f]{6}$/i.test(i.couleur);
 type StatutDemande = { lot_id: string; date_jour: string; heure_debut: string; heure_fin: string; statut: string };
 
 function lire<T>(cle: string, defaut: T): T {
   try {
     const brut = localStorage.getItem(cle);
-    return brut ? { ...defaut, ...(JSON.parse(brut) as T) } : defaut;
+    if (!brut) return defaut;
+    const lu = JSON.parse(brut) as T;
+    if (Array.isArray(defaut)) return (Array.isArray(lu) ? lu : defaut) as T;
+    return { ...defaut, ...lu };
   } catch {
     return defaut;
   }
@@ -60,20 +69,24 @@ export function DemandePlanningForm({
   joursTravailles,
   creneaux,
   prestataireNom,
+  couleurProposee = COULEURS_DEMANDE[0]!.hex,
 }: {
   token: string;
   jours: JourPlanning[];
   joursTravailles: number[];
   creneaux: DemiJournees;
   prestataireNom: string;
+  /** Couleur libre proposée à un nouveau venu (personne en attente ne l'a). */
+  couleurProposee?: string;
 }) {
   const router = useRouter();
   const [choisis, setChoisis] = useState<string[]>([]);
   const [creneau, setCreneau] = useState<"journee" | "matin" | "apres_midi" | "autre">("journee");
   const [debut, setDebut] = useState(creneaux.journee.debut);
   const [fin, setFin] = useState(creneaux.journee.fin);
-  const [identite, setIdentite] = useState<Identite>({ nom: "", contact: "", couleur: COULEURS_DEMANDE[0]!.hex });
+  const [identite, setIdentite] = useState<Identite>({ nom: "", contact: "", couleur: couleurProposee });
   const [identiteConnue, setIdentiteConnue] = useState(false);
+  const [identiteChargee, setIdentiteChargee] = useState(false);
   const [modifierIdentite, setModifierIdentite] = useState(false);
   const [chantier, setChantier] = useState("");
   const [adresse, setAdresse] = useState("");
@@ -95,13 +108,20 @@ export function DemandePlanningForm({
   }, [token]);
 
   useEffect(() => {
-    const id = lire<Identite>(CLE_IDENTITE, { nom: "", contact: "", couleur: COULEURS_DEMANDE[0]!.hex });
-    if (id.nom.trim()) {
+    const id = lire<Identite>(CLE_IDENTITE, { nom: "", contact: "", couleur: couleurProposee });
+    if (identiteValide(id)) {
       setIdentite(id);
-      setIdentiteConnue(true);
+      // Déjà envoyé une demande avec ce nom : l'étape « qui êtes-vous » est repliée.
+      if (id.nom.trim() && lire<string[]>(CLE_LOTS, []).length > 0) setIdentiteConnue(true);
     }
+    setIdentiteChargee(true);
     void chargerStatuts();
-  }, [chargerStatuts]);
+  }, [chargerStatuts, couleurProposee]);
+
+  // Gardé au fil de la saisie : fermer la page avant d'envoyer ne fait rien perdre.
+  useEffect(() => {
+    if (identiteChargee) ecrire(CLE_IDENTITE, identite);
+  }, [identite, identiteChargee]);
 
   const mois = useMemo(() => {
     const groupes: Array<{ cle: string; jours: JourPlanning[] }> = [];
@@ -160,7 +180,7 @@ export function DemandePlanningForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ jours: choisis, debut, fin, nom: identite.nom, contact: identite.contact, couleur: identite.couleur, chantier, adresse, message }),
       });
-      const corps = (await res.json()) as { ok: boolean; error?: string; lot_id?: string };
+      const corps = (await res.json()) as { ok: boolean; error?: string; lot_id?: string; couleur?: string };
       if (!res.ok || !corps.ok) {
         toast.error(corps.error ?? "La demande n'a pas pu être enregistrée.");
         if (res.status === 409) {
@@ -169,7 +189,10 @@ export function DemandePlanningForm({
         }
         return;
       }
-      ecrire(CLE_IDENTITE, identite);
+      // La couleur retenue par le serveur (toujours définie) devient la sienne pour la suite.
+      const retenue = { ...identite, couleur: corps.couleur && /^#[0-9a-f]{6}$/i.test(corps.couleur) ? corps.couleur.toLowerCase() : identite.couleur };
+      setIdentite(retenue);
+      ecrire(CLE_IDENTITE, retenue);
       setIdentiteConnue(true);
       setModifierIdentite(false);
       if (corps.lot_id) ecrire(CLE_LOTS, [...lire<string[]>(CLE_LOTS, []), corps.lot_id].slice(-30));
