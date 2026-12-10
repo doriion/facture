@@ -95,6 +95,10 @@ export type ContenuPush = {
   url: string;
   /** Regroupe / remplace une notification du même rendez-vous. */
   tag: string;
+  /** Boutons sous la notification (Android, bureau) : l'action revient au service worker. */
+  actions?: Array<{ action: string; title: string }>;
+  /** Données que le service worker retrouve au clic (ex. lot_id d'une demande). */
+  data?: Record<string, string>;
 };
 
 function heureCourte(t: string | null): string {

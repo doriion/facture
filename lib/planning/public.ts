@@ -9,9 +9,11 @@ import { heureLisible } from "@/lib/visite-entretien";
 import { normaliserHoraires } from "@/lib/horaires-visites";
 import { nomExpediteur, occupationsAgenda, type Profil } from "@/lib/visites/proposer";
 import {
+  chantierDuJour,
   HORIZON_PLANNING_JOURS,
   MAX_DEMANDES_EN_ATTENTE,
   couleurProposee,
+  creneauDesHoraires,
   demiJournees,
   horairesDuJour,
   journeeParDefaut,
@@ -74,7 +76,7 @@ async function resoudre(token: string): Promise<Resolu> {
     occupationsAgenda(service, profil.user_id, depuis, jusquau, undefined, profil.external_calendar_url),
     service
       .from("demandes_planning")
-      .select("date_jour, couleur")
+      .select("date_jour, heure_debut, heure_fin, couleur")
       .eq("user_id", profil.user_id)
       .eq("statut", "en_attente")
       .gte("date_jour", depuis),
@@ -89,7 +91,7 @@ async function resoudre(token: string): Promise<Resolu> {
         depuis,
         jours: HORIZON_PLANNING_JOURS,
         occupations,
-        demandes: (demandes ?? []).map((d) => d.date_jour),
+        demandes: (demandes ?? []).map((d) => ({ date: d.date_jour, debut: d.heure_debut, fin: d.heure_fin })),
         horaires,
       }),
       joursTravailles: horaires.jours,
@@ -122,13 +124,15 @@ export async function demanderJours(token: string, demande: DemandePlanning): Pr
   if (pub.etat !== "ok" || !profil) return { ok: false, code: 404, error: "Ce lien n'est plus valable." };
 
   const jours = [...new Set(demande.jours)].sort();
-  const libres = new Set(pub.jours.filter((j) => j.etat === "libre").map((j) => j.date));
-  const pris = jours.filter((j) => !libres.has(j));
+  // Chaque jour est revérifié pour le créneau demandé : la journée
+  // entière exige un jour vide ; une demi-journée, que cette moitié soit libre.
+  const libres = new Map(pub.jours.filter((j) => j.etat === "libre").map((j) => [j.date, j.libres ?? ["journee"]]));
+  const pris = jours.filter((j) => !libres.get(j)?.includes(creneauDesHoraires(horairesDuJour(demande, j), pub.creneaux)));
   if (pris.length > 0) {
     return {
       ok: false,
       code: 409,
-      error: `${pris.map((j) => libelleJour(j)).join(", ")} : ${pris.length > 1 ? "ces jours ne sont plus libres" : "ce jour n'est plus libre"}. Le planning vient d'être mis à jour.`,
+      error: `${pris.map((j) => libelleJour(j)).join(", ")} : ${pris.length > 1 ? "ces jours ne sont plus libres" : "ce jour n'est plus libre"} pour ce créneau. Le planning vient d'être mis à jour.`,
     };
   }
   if (nbEnAttente + jours.length > MAX_DEMANDES_EN_ATTENTE) {
@@ -142,8 +146,6 @@ export async function demanderJours(token: string, demande: DemandePlanning): Pr
   // Jamais sans couleur : celle choisie, sinon celle proposée (libre),
   // renvoyée au visiteur qui la garde pour ses demandes suivantes.
   const couleur = demande.couleur?.trim() ? couleurProposee([], demande.couleur) : pub.couleurProposee;
-  const chantier = demande.chantier?.trim() || null;
-  const adresse = demande.adresse?.trim() || null;
   const { error } = await service.from("demandes_planning").insert(
     jours.map((date_jour) => ({
       user_id: profil.user_id,
@@ -155,8 +157,7 @@ export async function demanderJours(token: string, demande: DemandePlanning): Pr
       demandeur_contact: contact,
       message,
       couleur,
-      chantier,
-      adresse,
+      ...chantierDuJour(demande, date_jour),
     })),
   );
   if (error) {
@@ -171,7 +172,16 @@ export async function demanderJours(token: string, demande: DemandePlanning): Pr
   // sinon le créneau commun une seule fois.
   const creneauxJours = jours.map((j) => libelleCreneau(horairesDuJour(demande, j), pub.creneaux));
   const memeCreneau = creneauxJours.every((c) => c === creneauxJours[0]);
-  const joursTexte = jours.map((j, i) => (memeCreneau ? libelleJour(j) : `${libelleJour(j)} (${creneauxJours[i]})`));
+  // Même chose pour le chantier : commun (en tête) ou propre à chaque jour.
+  const chantiersJours = jours.map((j) => chantierDuJour(demande, j));
+  const memeChantier = chantiersJours.every((c) => c.chantier === chantiersJours[0]!.chantier && c.adresse === chantiersJours[0]!.adresse);
+  const chantier = memeChantier ? chantiersJours[0]!.chantier : null;
+  const adresse = memeChantier ? chantiersJours[0]!.adresse : null;
+  const joursTexte = jours.map((j, i) => {
+    const creneau = memeCreneau ? "" : ` (${creneauxJours[i]})`;
+    const lieu = memeChantier ? "" : [chantiersJours[i]!.chantier, chantiersJours[i]!.adresse].filter(Boolean).join(", ");
+    return `${libelleJour(j)}${creneau}${lieu ? ` — ${lieu}` : ""}`;
+  });
   const plage = memeCreneau ? `${creneauxJours[0]} (${heureLisible(demande.debut)} – ${heureLisible(demande.fin)})` : "selon le jour";
   const titre = `${demande.nom.trim()} demande ${jours.length > 1 ? `${jours.length} jours` : "un jour"}`;
   const corps = `${[chantier, joursTexte.join(", ")].filter(Boolean).join(" — ")}, ${plage}.`;
@@ -186,7 +196,19 @@ export async function demanderJours(token: string, demande: DemandePlanning): Pr
         .select("endpoint, p256dh, auth")
         .eq("user_id", profil.user_id);
       for (const a of abonnements ?? []) {
-        const r = await envoyerNotification(a, { titre, corps, url: "/agenda", tag: `planning-${lot_id}` });
+        // Deux boutons sous la notification (Android, bureau) : la réponse
+        // part sans ouvrir l'application. Sans boutons (iPhone), le clic ouvre l'agenda.
+        const r = await envoyerNotification(a, {
+          titre,
+          corps,
+          url: "/agenda",
+          tag: `planning-${lot_id}`,
+          actions: [
+            { action: "accepter", title: "Accepter" },
+            { action: "refuser", title: "Refuser" },
+          ],
+          data: { lot_id },
+        });
         if (r.resultat === "expire") {
           await service.from("push_abonnements").delete().eq("endpoint", a.endpoint).eq("user_id", profil.user_id);
         }
@@ -217,4 +239,25 @@ export async function statutsDemandes(token: string, lotIds: string[]): Promise<
     .in("lot_id", lotIds.slice(0, 50))
     .order("date_jour");
   return (data ?? []).map((d) => ({ ...d, heure_debut: d.heure_debut.slice(0, 5), heure_fin: d.heure_fin.slice(0, 5) }));
+}
+
+/**
+ * Le visiteur retire une demande encore en attente (il connaît son
+ * identifiant de lot, gardé sur son téléphone) : le créneau redevient
+ * libre sur le lien. Une demande déjà traitée ne bouge pas.
+ */
+export async function annulerDemande(token: string, lotId: string, dateJour: string): Promise<{ ok: boolean; annulee: boolean }> {
+  const { pub, profil } = await resoudre(token);
+  if (pub.etat !== "ok" || !profil) return { ok: false, annulee: false };
+  const service = createServiceClient();
+  const { data, error } = await service
+    .from("demandes_planning")
+    .delete()
+    .eq("user_id", profil.user_id)
+    .eq("lot_id", lotId)
+    .eq("date_jour", dateJour)
+    .eq("statut", "en_attente")
+    .select("id");
+  if (error) return { ok: false, annulee: false };
+  return { ok: true, annulee: (data ?? []).length > 0 };
 }

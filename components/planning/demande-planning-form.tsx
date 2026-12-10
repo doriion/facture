@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarCheck, Check, Loader2, Pencil, Send } from "lucide-react";
+import { CalendarCheck, Check, Loader2, Pencil, Plus, Send, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { depuisYmd, libelleJour, libelleMois } from "@/lib/agenda-vues";
@@ -91,7 +91,13 @@ export function DemandePlanningForm({
   /** Créneau de chaque jour choisi ; absent = toute la journée. */
   const [demis, setDemis] = useState<Record<string, Creneau>>({});
   const demiJourneesPossibles = !!creneaux.matin && !!creneaux.apres_midi;
-  const creneauDe = (date: string): Creneau => (demiJourneesPossibles ? (demis[date] ?? "journee") : "journee");
+  /** Ce qui se réserve encore sur un jour libre (journée, ou une seule moitié). */
+  const libresDe = useMemo(() => new Map(jours.filter((j) => j.etat === "libre").map((j) => [j.date, j.libres ?? ["journee"]])), [jours]);
+  const creneauDe = (date: string): Creneau => {
+    if (!demiJourneesPossibles) return "journee";
+    const libres = libresDe.get(date) ?? ["journee"];
+    return demis[date] ?? (libres.includes("journee") ? "journee" : libres[0]!);
+  };
   const horairesDe = (date: string) => {
     const c = creneauDe(date);
     return (c === "matin" ? creneaux.matin : c === "apres_midi" ? creneaux.apres_midi : null) ?? creneaux.journee;
@@ -101,12 +107,28 @@ export function DemandePlanningForm({
   const [identiteConnue, setIdentiteConnue] = useState(false);
   const [identiteChargee, setIdentiteChargee] = useState(false);
   const [modifierIdentite, setModifierIdentite] = useState(false);
-  const [chantier, setChantier] = useState("");
-  const [adresse, setAdresse] = useState("");
+  /**
+   * Les chantiers de la demande : un seul par défaut, qui vaut pour tous
+   * les jours ; on peut en ajouter un pour certains jours (chaque jour
+   * choisi appartient à un chantier, le premier sauf indication).
+   */
+  const [chantiers, setChantiers] = useState<Array<{ id: number; travaux: string; adresse: string }>>([{ id: 1, travaux: "", adresse: "" }]);
+  const [affectation, setAffectation] = useState<Record<string, number>>({});
+  const chantierDe = (date: string) => (chantiers.some((c) => c.id === affectation[date]) ? affectation[date]! : chantiers[0]!.id);
+  const modifierChantier = (id: number, champ: "travaux" | "adresse", valeur: string) =>
+    setChantiers((cs) => cs.map((c) => (c.id === id ? { ...c, [champ]: valeur } : c)));
+  const ajouterChantier = () => setChantiers((cs) => [...cs, { id: Math.max(...cs.map((c) => c.id)) + 1, travaux: "", adresse: "" }]);
+  const retirerChantier = (id: number) => {
+    setChantiers((cs) => cs.filter((c) => c.id !== id));
+    setAffectation((a) => Object.fromEntries(Object.entries(a).filter(([, cid]) => cid !== id)));
+  };
   const [message, setMessage] = useState("");
   const [envoi, setEnvoi] = useState(false);
   const [envoyes, setEnvoyes] = useState<string[] | null>(null);
   const [mesDemandes, setMesDemandes] = useState<StatutDemande[]>([]);
+  /** Demande dont on confirme l'annulation (deuxième touche), ou en cours d'annulation. */
+  const [aAnnuler, setAAnnuler] = useState<string | null>(null);
+  const [annulation, setAnnulation] = useState(false);
 
   const chargerStatuts = useCallback(async () => {
     const lots = lire<string[]>(CLE_LOTS, []);
@@ -135,6 +157,37 @@ export function DemandePlanningForm({
   useEffect(() => {
     if (identiteChargee) ecrire(CLE_IDENTITE, identite);
   }, [identite, identiteChargee]);
+
+  async function annuler(d: StatutDemande) {
+    const cle = `${d.lot_id}-${d.date_jour}`;
+    if (aAnnuler !== cle) {
+      // Première touche : on demande confirmation sur place, sans fenêtre.
+      setAAnnuler(cle);
+      return;
+    }
+    setAnnulation(true);
+    try {
+      const res = await fetch(`/api/public/planning/${encodeURIComponent(token)}/demandes`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lot_id: d.lot_id, date: d.date_jour }),
+      });
+      const corps = (await res.json()) as { ok: boolean; error?: string };
+      if (!res.ok || !corps.ok) {
+        toast.error(corps.error ?? "La demande n'a pas pu être annulée.");
+      } else {
+        toast.success(`${libelleJour(d.date_jour)} : demande annulée.`);
+        setMesDemandes((m) => m.filter((x) => !(x.lot_id === d.lot_id && x.date_jour === d.date_jour)));
+        router.refresh();
+      }
+      void chargerStatuts();
+    } catch {
+      toast.error("Erreur réseau — vérifiez votre connexion et réessayez.");
+    } finally {
+      setAnnulation(false);
+      setAAnnuler(null);
+    }
+  }
 
   const mois = useMemo(() => {
     const groupes: Array<{ cle: string; jours: JourPlanning[] }> = [];
@@ -181,6 +234,16 @@ export function DemandePlanningForm({
     }
     // Les jours pris le matin ou l'après-midi portent leurs horaires ; les autres, la journée.
     const horaires = Object.fromEntries(choisis.filter((j) => creneauDe(j) !== "journee").map((j) => [j, horairesDe(j)]));
+    // Le premier chantier vaut pour tous les jours ; les jours d'un autre chantier portent le leur.
+    const principal = chantiers[0]!;
+    const chantiersParJour = Object.fromEntries(
+      choisis
+        .filter((j) => chantierDe(j) !== principal.id)
+        .map((j) => {
+          const c = chantiers.find((x) => x.id === chantierDe(j))!;
+          return [j, { chantier: c.travaux, adresse: c.adresse }];
+        }),
+    );
     setEnvoi(true);
     try {
       const res = await fetch(`/api/public/planning/${encodeURIComponent(token)}/demander`, {
@@ -194,8 +257,9 @@ export function DemandePlanningForm({
           nom: identite.nom,
           contact: identite.contact,
           couleur: identite.couleur,
-          chantier,
-          adresse,
+          chantier: principal.travaux,
+          adresse: principal.adresse,
+          chantiers: chantiersParJour,
           message,
         }),
       });
@@ -218,8 +282,8 @@ export function DemandePlanningForm({
       setEnvoyes(choisis.map((j) => `${libelleJour(j)} (${CRENEAUX.find((c) => c.cle === creneauDe(j))!.libelle.toLowerCase()})`));
       setChoisis([]);
       setDemis({});
-      setChantier("");
-      setAdresse("");
+      setChantiers([{ id: 1, travaux: "", adresse: "" }]);
+      setAffectation({});
       setMessage("");
       router.refresh();
       void chargerStatuts();
@@ -261,15 +325,30 @@ export function DemandePlanningForm({
           <ul className="space-y-1 text-sm">
             {mesDemandes.map((d) => {
               const s = LIBELLE_STATUT[d.statut] ?? LIBELLE_STATUT.en_attente!;
+              const cle = `${d.lot_id}-${d.date_jour}`;
               return (
-                <li key={`${d.lot_id}-${d.date_jour}`} className="flex flex-wrap items-center justify-between gap-x-3">
-                  <span>
+                <li key={cle} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="min-w-0 flex-1">
                     <span className="font-medium">{libelleJour(d.date_jour)}</span>{" "}
                     <span className="text-muted-foreground">
                       {heureLisible(d.heure_debut)} – {heureLisible(d.heure_fin)}
                     </span>
+                    <br className="sm:hidden" />
+                    <span className={`text-xs font-medium sm:ml-2 ${s.classe}`}>{s.texte}</span>
                   </span>
-                  <span className={`text-xs font-medium ${s.classe}`}>{s.texte}</span>
+                  {d.statut === "en_attente" && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={aAnnuler === cle ? "destructive" : "outline"}
+                      onClick={() => void annuler(d)}
+                      onBlur={() => aAnnuler === cle && !annulation && setAAnnuler(null)}
+                      disabled={annulation}
+                    >
+                      {annulation && aAnnuler === cle ? <Loader2 className="size-4 animate-spin" /> : aAnnuler === cle ? <Check className="size-4" /> : null}
+                      {aAnnuler === cle ? "Confirmer l'annulation" : "Annuler"}
+                    </Button>
+                  )}
                 </li>
               );
             })}
@@ -314,6 +393,8 @@ export function DemandePlanningForm({
                 const mien = mesJours.get(j.date);
                 if (j.etat === "libre") {
                   const coche = choisis.includes(j.date);
+                  const moitie = j.libres && !j.libres.includes("journee") ? j.libres[0] : null;
+                  const libelleLibre = moitie === "matin" ? "Matin libre" : moitie === "apres_midi" ? "Après-midi libre" : "Libre";
                   return (
                     <button
                       key={j.date}
@@ -321,7 +402,7 @@ export function DemandePlanningForm({
                       style={coche ? { ...style, backgroundColor: couleur, borderColor: couleur, color: "#fff" } : style}
                       onClick={() => basculer(j.date)}
                       aria-pressed={coche}
-                      aria-label={`${libelleJour(j.date)}, libre`}
+                      aria-label={`${libelleJour(j.date)}, ${libelleLibre.toLowerCase()}`}
                       className={`${base} cursor-pointer border-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                         coche ? "" : "border-primary/60 bg-background hover:bg-primary/5"
                       }`}
@@ -329,7 +410,7 @@ export function DemandePlanningForm({
                       <span className="text-base font-bold leading-none">{numero}</span>
                       <span className={`flex items-center gap-1 text-xs font-medium leading-tight ${coche ? "" : "text-primary"}`}>
                         {coche && creneauDe(j.date) === "journee" && <Check className="size-3 shrink-0" />}
-                        <span className="break-words">{coche ? (creneauDe(j.date) === "journee" ? "Choisi" : libelleCourt(j.date)) : "Libre"}</span>
+                        <span className="break-words">{coche ? (creneauDe(j.date) === "journee" ? "Choisi" : libelleCourt(j.date)) : libelleLibre}</span>
                       </span>
                     </button>
                   );
@@ -399,6 +480,7 @@ export function DemandePlanningForm({
                       <div className="grid grid-cols-3 gap-1" role="radiogroup" aria-label={`Créneau du ${libelleJour(j)}`}>
                         {CRENEAUX.map((c) => {
                           const actif = creneauDe(j) === c.cle;
+                          const possible = (libresDe.get(j) ?? ["journee"]).includes(c.cle);
                           const t = c.cle === "matin" ? creneaux.matin! : c.cle === "apres_midi" ? creneaux.apres_midi! : creneaux.journee;
                           return (
                             <button
@@ -406,13 +488,14 @@ export function DemandePlanningForm({
                               type="button"
                               role="radio"
                               aria-checked={actif}
+                              disabled={!possible}
                               onClick={() => setDemis((d) => ({ ...d, [j]: c.cle }))}
                               className={`flex min-h-11 flex-col items-center justify-center rounded-md border px-2 text-sm leading-tight transition-colors ${
                                 actif ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:bg-primary/5"
-                              }`}
+                              } disabled:cursor-not-allowed disabled:opacity-40`}
                             >
                               <span className="font-medium">{c.court}</span>
-                              <span className="text-[0.6875rem] opacity-80">{plageCourte(t)}</span>
+                              <span className="text-[0.6875rem] opacity-80">{possible ? plageCourte(t) : "pris"}</span>
                             </button>
                           );
                         })}
@@ -494,18 +577,90 @@ export function DemandePlanningForm({
               )}
             </section>
 
-            <section className="space-y-2">
-              {etape(4, "Le chantier (facultatif)")}
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <Label htmlFor="planning-chantier">Quels travaux ?</Label>
-                  <Input id="planning-chantier" value={chantier} onChange={(e) => setChantier(e.target.value)} maxLength={200} className="h-11 text-base" placeholder="Ex : pose d'un bi-split" />
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="planning-adresse">Adresse du chantier</Label>
-                  <Input id="planning-adresse" value={adresse} onChange={(e) => setAdresse(e.target.value)} maxLength={200} className="h-11 text-base" autoComplete="street-address" placeholder="Ex : 12 rue des Alpes, Meylan" />
-                </div>
-              </div>
+            <section className="space-y-3">
+              {etape(4, chantiers.length > 1 ? "Les chantiers (facultatif)" : "Le chantier (facultatif)")}
+              {chantiers.map((c, idx) => {
+                const plusieurs = chantiers.length > 1;
+                const joursDuChantier = choisis.filter((j) => chantierDe(j) === c.id);
+                return (
+                  <div key={c.id} className={plusieurs ? "space-y-3 rounded-lg border p-3" : "space-y-3"}>
+                    {plusieurs && (
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm font-semibold">Chantier {idx + 1}</p>
+                        {idx > 0 && (
+                          <Button type="button" variant="ghost" size="sm" onClick={() => retirerChantier(c.id)}>
+                            <X className="size-4" />
+                            Retirer
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="space-y-1">
+                        <Label htmlFor={`planning-chantier-${c.id}`}>Quels travaux ?</Label>
+                        <Input
+                          id={`planning-chantier-${c.id}`}
+                          value={c.travaux}
+                          onChange={(e) => modifierChantier(c.id, "travaux", e.target.value)}
+                          maxLength={200}
+                          className="h-11 text-base"
+                          placeholder="Ex : pose d'un bi-split"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor={`planning-adresse-${c.id}`}>Adresse du chantier</Label>
+                        <Input
+                          id={`planning-adresse-${c.id}`}
+                          value={c.adresse}
+                          onChange={(e) => modifierChantier(c.id, "adresse", e.target.value)}
+                          maxLength={200}
+                          className="h-11 text-base"
+                          autoComplete="street-address"
+                          placeholder="Ex : 12 rue des Alpes, Meylan"
+                        />
+                      </div>
+                    </div>
+                    {plusieurs && (
+                      <div className="space-y-1.5">
+                        <p className="text-sm font-medium">Quels jours ?</p>
+                        <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Jours du chantier ${idx + 1}`}>
+                          <button
+                            type="button"
+                            onClick={() => setAffectation((a) => ({ ...a, ...Object.fromEntries(choisis.map((j) => [j, c.id])) }))}
+                            className="min-h-9 rounded-full border px-3 text-xs font-medium hover:bg-primary/5"
+                          >
+                            Tous les jours
+                          </button>
+                          {choisis.map((j) => {
+                            const ici = joursDuChantier.includes(j);
+                            return (
+                              <button
+                                key={j}
+                                type="button"
+                                aria-pressed={ici}
+                                onClick={() => setAffectation((a) => ({ ...a, [j]: c.id }))}
+                                className={`flex min-h-9 items-center gap-1 rounded-full border px-3 text-xs font-medium transition-colors ${
+                                  ici ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:bg-primary/5"
+                                }`}
+                              >
+                                {ici && <Check className="size-3" />}
+                                {libelleJour(j)}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {joursDuChantier.length === 0 && <p className="text-xs text-muted-foreground">Touchez les jours de ce chantier.</p>}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              {choisis.length > 1 && (
+                <Button type="button" variant="outline" size="sm" onClick={ajouterChantier}>
+                  <Plus className="size-4" />
+                  Un autre chantier pour certains jours
+                </Button>
+              )}
               <div className="space-y-1">
                 <Label htmlFor="planning-message">Une précision ?</Label>
                 <Textarea id="planning-message" rows={2} value={message} onChange={(e) => setMessage(e.target.value)} maxLength={500} placeholder="Ex : code du portail 1234, appeler avant d'arriver." />

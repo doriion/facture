@@ -46,6 +46,8 @@ export function DemandesPlanningPanel({ demandes }: { demandes: DemandeEnAttente
       </h2>
       {[...lots.values()].map((lot) => {
         const premier = lot[0]!;
+        // Un chantier commun s'affiche en tête ; sinon chaque jour porte le sien.
+        const memeChantier = lot.every((d) => d.chantier === premier.chantier && d.adresse === premier.adresse);
         return (
           <div key={premier.lot_id} className="space-y-2 rounded-md border bg-background p-3 text-sm">
             <div className="flex items-start gap-2">
@@ -53,10 +55,10 @@ export function DemandesPlanningPanel({ demandes }: { demandes: DemandeEnAttente
               <div className="min-w-0">
                 <p className="font-medium">
                   {premier.demandeur_nom}
-                  {premier.chantier && <span className="font-normal"> — {premier.chantier}</span>}
+                  {memeChantier && premier.chantier && <span className="font-normal"> — {premier.chantier}</span>}
                 </p>
-                {(premier.adresse || premier.message || premier.demandeur_contact) && (
-                  <p className="text-muted-foreground">{[premier.adresse, premier.message, premier.demandeur_contact].filter(Boolean).join(" · ")}</p>
+                {((memeChantier && premier.adresse) || premier.message || premier.demandeur_contact) && (
+                  <p className="text-muted-foreground">{[memeChantier ? premier.adresse : null, premier.message, premier.demandeur_contact].filter(Boolean).join(" · ")}</p>
                 )}
               </div>
             </div>
@@ -68,6 +70,9 @@ export function DemandesPlanningPanel({ demandes }: { demandes: DemandeEnAttente
                     <span className="tabular-nums text-muted-foreground">
                       {heureLisible(d.heure_debut)} – {heureLisible(d.heure_fin)}
                     </span>
+                    {!memeChantier && (d.chantier || d.adresse) && (
+                      <span className="block text-muted-foreground">{[d.chantier, d.adresse].filter(Boolean).join(" · ")}</span>
+                    )}
                   </span>
                   <Button size="sm" onClick={() => repondre([d.id], "acceptee")} disabled={enCours}>
                     {enCours ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}

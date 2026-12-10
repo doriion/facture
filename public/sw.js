@@ -392,7 +392,7 @@ async function cachePuisReseau(req, nomCache) {
 // Rappels push
 // ---------------------------------------------------------------------------
 self.addEventListener("push", (event) => {
-  let contenu = { titre: "NG Gestion", corps: "", url: "/agenda", tag: undefined };
+  let contenu = { titre: "NG Gestion", corps: "", url: "/agenda", tag: undefined, actions: [], data: {} };
   try {
     if (event.data) contenu = { ...contenu, ...event.data.json() };
   } catch {
@@ -405,14 +405,53 @@ self.addEventListener("push", (event) => {
       badge: "/icones/logo-192.png",
       tag: contenu.tag,
       renotify: Boolean(contenu.tag),
-      data: { url: contenu.url },
+      actions: Array.isArray(contenu.actions) ? contenu.actions.slice(0, 2) : [],
+      data: Object.assign({ url: contenu.url }, contenu.data || {}),
     }),
   );
 });
 
+/**
+ * Réponse à une demande de planning depuis les boutons de la
+ * notification (Accepter / Refuser), sans ouvrir l'application : la
+ * session de l'artisan voyage avec les cookies. Le résultat s'affiche
+ * dans une nouvelle notification.
+ */
+function repondreDemandePlanning(lotId, reponse) {
+  return fetch("/api/planning/demandes/repondre", {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ lot_id: lotId, reponse }),
+  })
+    .then((r) => r.json().then((corps) => ({ ok: r.ok && corps.ok, nombre: corps.nombre, erreur: corps.error })))
+    .catch(() => ({ ok: false }))
+    .then((res) => {
+      const titre = res.ok
+        ? reponse === "acceptee"
+          ? res.nombre > 1
+            ? res.nombre + " rendez-vous ajoutés à l'agenda"
+            : "Rendez-vous ajouté à l'agenda"
+          : "Demande refusée : le jour redevient libre"
+        : "Réponse non enregistrée";
+      return self.registration.showNotification(titre, {
+        body: res.ok ? "" : res.erreur || "Ouvrez l'agenda pour répondre à la demande.",
+        icon: "/icones/logo-192.png",
+        badge: "/icones/logo-192.png",
+        tag: "planning-reponse-" + lotId,
+        data: { url: "/agenda" },
+      });
+    });
+}
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = new URL((event.notification.data && event.notification.data.url) || "/agenda", self.location.origin).href;
+  const donnees = event.notification.data || {};
+  if ((event.action === "accepter" || event.action === "refuser") && donnees.lot_id) {
+    event.waitUntil(repondreDemandePlanning(donnees.lot_id, event.action === "accepter" ? "acceptee" : "refusee"));
+    return;
+  }
+  const url = new URL(donnees.url || "/agenda", self.location.origin).href;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((fenetres) => {
       for (const f of fenetres) {
