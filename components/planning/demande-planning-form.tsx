@@ -113,6 +113,9 @@ export function DemandePlanningForm({
   const [envoi, setEnvoi] = useState(false);
   const [envoyes, setEnvoyes] = useState<string[] | null>(null);
   const [mesDemandes, setMesDemandes] = useState<StatutDemande[]>([]);
+  /** Demande dont on confirme l'annulation (deuxième touche), ou en cours d'annulation. */
+  const [aAnnuler, setAAnnuler] = useState<string | null>(null);
+  const [annulation, setAnnulation] = useState(false);
 
   const chargerStatuts = useCallback(async () => {
     const lots = lire<string[]>(CLE_LOTS, []);
@@ -141,6 +144,37 @@ export function DemandePlanningForm({
   useEffect(() => {
     if (identiteChargee) ecrire(CLE_IDENTITE, identite);
   }, [identite, identiteChargee]);
+
+  async function annuler(d: StatutDemande) {
+    const cle = `${d.lot_id}-${d.date_jour}`;
+    if (aAnnuler !== cle) {
+      // Première touche : on demande confirmation sur place, sans fenêtre.
+      setAAnnuler(cle);
+      return;
+    }
+    setAnnulation(true);
+    try {
+      const res = await fetch(`/api/public/planning/${encodeURIComponent(token)}/demandes`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lot_id: d.lot_id, date: d.date_jour }),
+      });
+      const corps = (await res.json()) as { ok: boolean; error?: string };
+      if (!res.ok || !corps.ok) {
+        toast.error(corps.error ?? "La demande n'a pas pu être annulée.");
+      } else {
+        toast.success(`${libelleJour(d.date_jour)} : demande annulée.`);
+        setMesDemandes((m) => m.filter((x) => !(x.lot_id === d.lot_id && x.date_jour === d.date_jour)));
+        router.refresh();
+      }
+      void chargerStatuts();
+    } catch {
+      toast.error("Erreur réseau — vérifiez votre connexion et réessayez.");
+    } finally {
+      setAnnulation(false);
+      setAAnnuler(null);
+    }
+  }
 
   const mois = useMemo(() => {
     const groupes: Array<{ cle: string; jours: JourPlanning[] }> = [];
@@ -267,15 +301,30 @@ export function DemandePlanningForm({
           <ul className="space-y-1 text-sm">
             {mesDemandes.map((d) => {
               const s = LIBELLE_STATUT[d.statut] ?? LIBELLE_STATUT.en_attente!;
+              const cle = `${d.lot_id}-${d.date_jour}`;
               return (
-                <li key={`${d.lot_id}-${d.date_jour}`} className="flex flex-wrap items-center justify-between gap-x-3">
-                  <span>
+                <li key={cle} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="min-w-0 flex-1">
                     <span className="font-medium">{libelleJour(d.date_jour)}</span>{" "}
                     <span className="text-muted-foreground">
                       {heureLisible(d.heure_debut)} – {heureLisible(d.heure_fin)}
                     </span>
+                    <br className="sm:hidden" />
+                    <span className={`text-xs font-medium sm:ml-2 ${s.classe}`}>{s.texte}</span>
                   </span>
-                  <span className={`text-xs font-medium ${s.classe}`}>{s.texte}</span>
+                  {d.statut === "en_attente" && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={aAnnuler === cle ? "destructive" : "outline"}
+                      onClick={() => void annuler(d)}
+                      onBlur={() => aAnnuler === cle && !annulation && setAAnnuler(null)}
+                      disabled={annulation}
+                    >
+                      {annulation && aAnnuler === cle ? <Loader2 className="size-4 animate-spin" /> : aAnnuler === cle ? <Check className="size-4" /> : null}
+                      {aAnnuler === cle ? "Confirmer l'annulation" : "Annuler"}
+                    </Button>
+                  )}
                 </li>
               );
             })}

@@ -189,7 +189,19 @@ export async function demanderJours(token: string, demande: DemandePlanning): Pr
         .select("endpoint, p256dh, auth")
         .eq("user_id", profil.user_id);
       for (const a of abonnements ?? []) {
-        const r = await envoyerNotification(a, { titre, corps, url: "/agenda", tag: `planning-${lot_id}` });
+        // Deux boutons sous la notification (Android, bureau) : la réponse
+        // part sans ouvrir l'application. Sans boutons (iPhone), le clic ouvre l'agenda.
+        const r = await envoyerNotification(a, {
+          titre,
+          corps,
+          url: "/agenda",
+          tag: `planning-${lot_id}`,
+          actions: [
+            { action: "accepter", title: "Accepter" },
+            { action: "refuser", title: "Refuser" },
+          ],
+          data: { lot_id },
+        });
         if (r.resultat === "expire") {
           await service.from("push_abonnements").delete().eq("endpoint", a.endpoint).eq("user_id", profil.user_id);
         }
@@ -220,4 +232,25 @@ export async function statutsDemandes(token: string, lotIds: string[]): Promise<
     .in("lot_id", lotIds.slice(0, 50))
     .order("date_jour");
   return (data ?? []).map((d) => ({ ...d, heure_debut: d.heure_debut.slice(0, 5), heure_fin: d.heure_fin.slice(0, 5) }));
+}
+
+/**
+ * Le visiteur retire une demande encore en attente (il connaît son
+ * identifiant de lot, gardé sur son téléphone) : le créneau redevient
+ * libre sur le lien. Une demande déjà traitée ne bouge pas.
+ */
+export async function annulerDemande(token: string, lotId: string, dateJour: string): Promise<{ ok: boolean; annulee: boolean }> {
+  const { pub, profil } = await resoudre(token);
+  if (pub.etat !== "ok" || !profil) return { ok: false, annulee: false };
+  const service = createServiceClient();
+  const { data, error } = await service
+    .from("demandes_planning")
+    .delete()
+    .eq("user_id", profil.user_id)
+    .eq("lot_id", lotId)
+    .eq("date_jour", dateJour)
+    .eq("statut", "en_attente")
+    .select("id");
+  if (error) return { ok: false, annulee: false };
+  return { ok: true, annulee: (data ?? []).length > 0 };
 }

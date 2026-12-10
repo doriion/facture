@@ -180,6 +180,23 @@ export async function repondreDemandesPlanningAction(
   return { ok: true, data: demandes?.length ?? 0 };
 }
 
+/**
+ * Réponse à tout un envoi (lot) encore en attente — depuis les boutons
+ * de la notification, où l'on ne connaît que l'identifiant du lot.
+ */
+export async function repondreLotPlanningAction(lotId: string, reponse: "acceptee" | "refusee"): Promise<ActionResult<number>> {
+  if (!z.string().uuid().safeParse(lotId).success) return { ok: false, error: "Demande invalide." };
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, error: "Non authentifié." };
+  const { data } = await supabase.from("demandes_planning").select("id").eq("user_id", user.id).eq("lot_id", lotId).eq("statut", "en_attente").limit(60);
+  const ids = (data ?? []).map((d) => d.id);
+  if (ids.length === 0) return { ok: false, error: "Cette demande a déjà reçu une réponse." };
+  return repondreDemandesPlanningAction(ids, reponse);
+}
+
 type DemandeTraitee = Pick<DemandeEnAttente, "lot_id" | "date_jour" | "heure_debut" | "heure_fin" | "demandeur_nom" | "demandeur_contact" | "chantier">;
 
 /**
