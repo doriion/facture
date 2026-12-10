@@ -11,7 +11,8 @@ import { formatDateFr } from "@/lib/format";
 import { baseUrlPublique } from "@/lib/url-publique";
 import { libelleJour } from "@/lib/agenda-vues";
 import { heureLisible } from "@/lib/visite-entretien";
-import { estEmail } from "@/lib/planning-partage";
+import { demiJournees, estEmail, libelleCreneau } from "@/lib/planning-partage";
+import { normaliserHoraires } from "@/lib/horaires-visites";
 import { normaliserCouleur } from "@/lib/agenda-colors";
 import { completerRattachement } from "@/lib/rattachement-serveur";
 import { buildReponsePlanningEmail, isEmailConfigured, sendEmail, signatureDepuisProfil } from "@/lib/email";
@@ -202,13 +203,16 @@ async function prevenirDemandeur(
     for (const d of avecEmail) lots.set(d.lot_id, [...(lots.get(d.lot_id) ?? []), d]);
     for (const lot of lots.values()) {
       const premier = lot[0]!;
+      const creneaux = demiJournees(normaliserHoraires(profil?.horaires_visites));
+      const libelles = lot.map((d) => libelleCreneau({ debut: d.heure_debut, fin: d.heure_fin }, creneaux));
+      const memeCreneau = libelles.every((l) => l === libelles[0]);
       const email = buildReponsePlanningEmail({
         acceptee: reponse === "acceptee",
         demandeurNom: premier.demandeur_nom,
         artisanNom,
         artisanTelephone: profil?.telephone ?? null,
-        joursTexte: lot.map((d) => libelleJour(d.date_jour)),
-        plage: `${heureLisible(premier.heure_debut)} – ${heureLisible(premier.heure_fin)}`,
+        joursTexte: lot.map((d, i) => (memeCreneau ? libelleJour(d.date_jour) : `${libelleJour(d.date_jour)} (${libelles[i]})`)),
+        plage: memeCreneau ? `${libelles[0]} (${heureLisible(premier.heure_debut)} – ${heureLisible(premier.heure_fin)})` : "selon le jour",
         chantier: premier.chantier,
         lienPlanning: lien,
         signature: signatureDepuisProfil(profil, artisanNom),

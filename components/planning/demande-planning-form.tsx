@@ -2,17 +2,24 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarCheck, Check, Clock, Loader2, Pencil, Send } from "lucide-react";
+import { CalendarCheck, Check, Loader2, Pencil, Send } from "lucide-react";
 import { toast } from "sonner";
 
 import { depuisYmd, libelleJour, libelleMois } from "@/lib/agenda-vues";
 import { LABELS_JOURS } from "@/lib/horaires-visites";
-import { COULEURS_DEMANDE, MAX_JOURS_PAR_DEMANDE, type DemiJournees, type JourPlanning } from "@/lib/planning-partage";
+import { COULEURS_DEMANDE, MAX_JOURS_PAR_DEMANDE, type Creneau, type DemiJournees, type JourPlanning } from "@/lib/planning-partage";
 import { heureLisible } from "@/lib/visite-entretien";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+
+/** Les trois choix possibles pour un jour : toute la journée (par défaut), le matin, l'après-midi. */
+const CRENEAUX: Array<{ cle: Creneau; libelle: string; court: string }> = [
+  { cle: "journee", libelle: "Toute la journée", court: "Journée" },
+  { cle: "matin", libelle: "Le matin", court: "Matin" },
+  { cle: "apres_midi", libelle: "L'après-midi", court: "Après-midi" },
+];
 
 const plageCourte = (p: { debut: string; fin: string }) =>
   `${heureLisible(p.debut)}–${heureLisible(p.fin)}`.replace(/ /g, "");
@@ -81,9 +88,15 @@ export function DemandePlanningForm({
 }) {
   const router = useRouter();
   const [choisis, setChoisis] = useState<string[]>([]);
-  const [creneau, setCreneau] = useState<"journee" | "matin" | "apres_midi" | "autre">("journee");
-  const [debut, setDebut] = useState(creneaux.journee.debut);
-  const [fin, setFin] = useState(creneaux.journee.fin);
+  /** Créneau de chaque jour choisi ; absent = toute la journée. */
+  const [demis, setDemis] = useState<Record<string, Creneau>>({});
+  const demiJourneesPossibles = !!creneaux.matin && !!creneaux.apres_midi;
+  const creneauDe = (date: string): Creneau => (demiJourneesPossibles ? (demis[date] ?? "journee") : "journee");
+  const horairesDe = (date: string) => {
+    const c = creneauDe(date);
+    return (c === "matin" ? creneaux.matin : c === "apres_midi" ? creneaux.apres_midi : null) ?? creneaux.journee;
+  };
+  const libelleCourt = (date: string) => CRENEAUX.find((c) => c.cle === creneauDe(date))!.court;
   const [identite, setIdentite] = useState<Identite>({ nom: "", contact: "", couleur: couleurProposee });
   const [identiteConnue, setIdentiteConnue] = useState(false);
   const [identiteChargee, setIdentiteChargee] = useState(false);
@@ -143,22 +156,19 @@ export function DemandePlanningForm({
   function basculer(date: string) {
     setEnvoyes(null);
     setChoisis((c) => {
-      if (c.includes(date)) return c.filter((x) => x !== date);
+      if (c.includes(date)) {
+        setDemis((d) => {
+          const { [date]: _retire, ...reste } = d;
+          return reste;
+        });
+        return c.filter((x) => x !== date);
+      }
       if (c.length >= MAX_JOURS_PAR_DEMANDE) {
         toast.error(`${MAX_JOURS_PAR_DEMANDE} jours au plus par demande.`);
         return c;
       }
       return [...c, date].sort();
     });
-  }
-
-  function choisirCreneau(c: typeof creneau) {
-    setCreneau(c);
-    const t = c === "matin" ? creneaux.matin : c === "apres_midi" ? creneaux.apres_midi : c === "journee" ? creneaux.journee : null;
-    if (t) {
-      setDebut(t.debut);
-      setFin(t.fin);
-    }
   }
 
   async function envoyer(e: React.FormEvent) {
@@ -169,16 +179,25 @@ export function DemandePlanningForm({
       setModifierIdentite(true);
       return;
     }
-    if (debut >= fin) {
-      toast.error("L'heure de fin doit suivre l'heure de début.");
-      return;
-    }
+    // Les jours pris le matin ou l'après-midi portent leurs horaires ; les autres, la journée.
+    const horaires = Object.fromEntries(choisis.filter((j) => creneauDe(j) !== "journee").map((j) => [j, horairesDe(j)]));
     setEnvoi(true);
     try {
       const res = await fetch(`/api/public/planning/${encodeURIComponent(token)}/demander`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ jours: choisis, debut, fin, nom: identite.nom, contact: identite.contact, couleur: identite.couleur, chantier, adresse, message }),
+        body: JSON.stringify({
+          jours: choisis,
+          debut: creneaux.journee.debut,
+          fin: creneaux.journee.fin,
+          horaires,
+          nom: identite.nom,
+          contact: identite.contact,
+          couleur: identite.couleur,
+          chantier,
+          adresse,
+          message,
+        }),
       });
       const corps = (await res.json()) as { ok: boolean; error?: string; lot_id?: string; couleur?: string };
       if (!res.ok || !corps.ok) {
@@ -196,8 +215,9 @@ export function DemandePlanningForm({
       setIdentiteConnue(true);
       setModifierIdentite(false);
       if (corps.lot_id) ecrire(CLE_LOTS, [...lire<string[]>(CLE_LOTS, []), corps.lot_id].slice(-30));
-      setEnvoyes(choisis);
+      setEnvoyes(choisis.map((j) => `${libelleJour(j)} (${CRENEAUX.find((c) => c.cle === creneauDe(j))!.libelle.toLowerCase()})`));
       setChoisis([]);
+      setDemis({});
       setChantier("");
       setAdresse("");
       setMessage("");
@@ -226,7 +246,7 @@ export function DemandePlanningForm({
           <div>
             <p className="text-base font-semibold">Demande envoyée</p>
             <p>
-              {envoyes.map((j) => libelleJour(j)).join(", ")}, {heureLisible(debut)} – {heureLisible(fin)}.
+              {envoyes.join(", ")}.
               <br />
               {prestataireNom} vous répond dès que possible
               {identite.contact.includes("@") ? " : vous recevrez un e-mail." : "."} Vous pouvez revenir sur cette page pour voir la réponse.
@@ -307,9 +327,9 @@ export function DemandePlanningForm({
                       }`}
                     >
                       <span className="text-base font-bold leading-none">{numero}</span>
-                      <span className={`flex items-center gap-1 text-xs font-medium ${coche ? "" : "text-primary"}`}>
-                        {coche && <Check className="size-3" />}
-                        {coche ? "Choisi" : "Libre"}
+                      <span className={`flex items-center gap-1 text-xs font-medium leading-tight ${coche ? "" : "text-primary"}`}>
+                        {coche && creneauDe(j.date) === "journee" && <Check className="size-3 shrink-0" />}
+                        <span className="break-words">{coche ? (creneauDe(j.date) === "journee" ? "Choisi" : libelleCourt(j.date)) : "Libre"}</span>
                       </span>
                     </button>
                   );
@@ -370,43 +390,38 @@ export function DemandePlanningForm({
               {choisis.length > 1 ? `${choisis.length} jours choisis` : "1 jour choisi"} : {choisis.map((j) => libelleJour(j)).join(", ")}
             </p>
             <section className="space-y-2">
-              {etape(2, "À quelle heure ?")}
-              <div className="flex flex-wrap gap-2">
-                {(
-                  [
-                    ["journee", "Toute la journée", creneaux.journee],
-                    ["matin", "Le matin", creneaux.matin],
-                    ["apres_midi", "L'après-midi", creneaux.apres_midi],
-                    ["autre", "Autres horaires", null],
-                  ] as const
-                ).map(([cle, libelle, t]) =>
-                  cle !== "autre" && !t ? null : (
-                    <Button
-                      key={cle}
-                      type="button"
-                      size="lg"
-                      variant={creneau === cle ? "default" : "outline"}
-                      onClick={() => choisirCreneau(cle)}
-                      aria-pressed={creneau === cle}
-                    >
-                      {cle === "autre" ? <Pencil className="size-4" /> : <Clock className="size-4" />}
-                      {libelle}
-                      {t && <span className="text-xs opacity-80">{plageCourte(t)}</span>}
-                    </Button>
-                  ),
-                )}
-              </div>
-              {creneau === "autre" && (
-                <div className="flex flex-wrap gap-3">
-                  <div className="space-y-1">
-                    <Label htmlFor="planning-debut">Début</Label>
-                    <Input id="planning-debut" type="time" className="w-28" value={debut} onChange={(e) => setDebut(e.target.value)} required />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="planning-fin">Fin</Label>
-                    <Input id="planning-fin" type="time" className="w-28" value={fin} onChange={(e) => setFin(e.target.value)} required />
-                  </div>
-                </div>
+              {etape(2, demiJourneesPossibles ? "Journée entière ou demi-journée ?" : "À quelle heure ?")}
+              {demiJourneesPossibles ? (
+                <ul className="space-y-2">
+                  {choisis.map((j) => (
+                    <li key={j} className="flex flex-col gap-1.5 rounded-lg border p-2 sm:flex-row sm:items-center sm:gap-3">
+                      <span className="min-w-0 flex-1 text-sm font-medium">{libelleJour(j)}</span>
+                      <div className="grid grid-cols-3 gap-1" role="radiogroup" aria-label={`Créneau du ${libelleJour(j)}`}>
+                        {CRENEAUX.map((c) => {
+                          const actif = creneauDe(j) === c.cle;
+                          const t = c.cle === "matin" ? creneaux.matin! : c.cle === "apres_midi" ? creneaux.apres_midi! : creneaux.journee;
+                          return (
+                            <button
+                              key={c.cle}
+                              type="button"
+                              role="radio"
+                              aria-checked={actif}
+                              onClick={() => setDemis((d) => ({ ...d, [j]: c.cle }))}
+                              className={`flex min-h-11 flex-col items-center justify-center rounded-md border px-2 text-sm leading-tight transition-colors ${
+                                actif ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:bg-primary/5"
+                              }`}
+                            >
+                              <span className="font-medium">{c.court}</span>
+                              <span className="text-[0.6875rem] opacity-80">{plageCourte(t)}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted-foreground">Toute la journée, {plageCourte(creneaux.journee)}.</p>
               )}
             </section>
 
