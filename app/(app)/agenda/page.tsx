@@ -7,6 +7,7 @@ import { getProfil } from "@/lib/actions/profil";
 import { getTachesDuJour } from "@/lib/actions/taches";
 import { getAcomptesAEnvoyer } from "@/lib/actions/fil-du-jour";
 import { getCouleursEvenements } from "@/lib/actions/agenda-couleurs";
+import { listDemandesPlanning } from "@/lib/actions/planning-partage";
 import { aujourdhuiParis } from "@/lib/agenda-facturation";
 import { normalizeCouleurs } from "@/lib/agenda-colors";
 import {
@@ -17,6 +18,7 @@ import {
   premierDuMois,
 } from "@/lib/agenda-vues";
 import { AgendaCalendar } from "@/components/agenda/agenda-calendar";
+import { DemandesPlanningPanel } from "@/components/agenda/demandes-planning-panel";
 import { PushBanniere } from "@/components/push-banniere";
 
 export const metadata = { title: "Agenda — NG Gestion" };
@@ -74,7 +76,7 @@ export default async function AgendaPage(
   // 6 jours des mois adjacents, qui restaient vides au swipe.
   const debutFenetre = ajouterJours(moisPrecedent, -7);
   const finFenetre = ajouterJours(moisSuivant, 7);
-  const [data, clients, profil, couleursEvenements, taches, acomptesAEnvoyer] = await Promise.all([
+  const [data, clients, profil, couleursEvenements, taches, acomptesAEnvoyer, demandesPlanning] = await Promise.all([
     getAgendaEvents(year, month, {
       depuis: debutFenetre < aujourdhui ? debutFenetre : aujourdhui,
       jusquau: finFenetre > finListe ? finFenetre : finListe,
@@ -86,6 +88,8 @@ export default async function AgendaPage(
     getTachesDuJour(),
     // Acomptes créés à la signature d'un devis, à envoyer (vue liste).
     getAcomptesAEnvoyer(),
+    // Jours demandés par le lien de planning partagé, à accepter ou refuser.
+    listDemandesPlanning(),
   ]);
   const couleurs = normalizeCouleurs(profil?.agenda_couleurs);
 
@@ -120,6 +124,8 @@ export default async function AgendaPage(
           <span className="hidden sm:inline">Synchroniser avec mon téléphone</span>
         </Link>
       </div>
+
+      <DemandesPlanningPanel demandes={demandesPlanning} />
 
       <AgendaCalendar
         data={data}

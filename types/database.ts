@@ -487,6 +487,54 @@ export type Database = {
         };
         Relationships: [];
       };
+      demandes_planning: {
+        Row: {
+          id: string;
+          user_id: string;
+          lot_id: string;
+          date_jour: string;
+          heure_debut: string;
+          heure_fin: string;
+          demandeur_nom: string;
+          demandeur_contact: string | null;
+          message: string | null;
+          statut: string;
+          intervention_id: string | null;
+          created_at: string;
+          traitee_le: string | null;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          lot_id: string;
+          date_jour: string;
+          heure_debut: string;
+          heure_fin: string;
+          demandeur_nom: string;
+          demandeur_contact?: string | null;
+          message?: string | null;
+          statut?: string;
+          intervention_id?: string | null;
+          created_at?: string;
+          traitee_le?: string | null;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          lot_id?: string;
+          date_jour?: string;
+          heure_debut?: string;
+          heure_fin?: string;
+          demandeur_nom?: string;
+          demandeur_contact?: string | null;
+          message?: string | null;
+          statut?: string;
+          intervention_id?: string | null;
+          created_at?: string;
+          traitee_le?: string | null;
+        };
+        Relationships: [];
+      };
       taches: {
         Row: {
           id: string;
@@ -1746,6 +1794,7 @@ export type Database = {
           banque_nom: string | null;
           bic: string | null;
           calendar_token: string | null;
+          planning_token: string | null;
           agenda_couleurs: Json;
           horaires_visites: Json;
           external_calendar_url: string | null;
@@ -1804,6 +1853,7 @@ export type Database = {
           banque_nom?: string | null;
           bic?: string | null;
           calendar_token?: string | null;
+          planning_token?: string | null;
           agenda_couleurs?: Json;
           horaires_visites?: Json;
           external_calendar_url?: string | null;
@@ -1862,6 +1912,7 @@ export type Database = {
           banque_nom?: string | null;
           bic?: string | null;
           calendar_token?: string | null;
+          planning_token?: string | null;
           agenda_couleurs?: Json;
           horaires_visites?: Json;
           external_calendar_url?: string | null;

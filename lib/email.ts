@@ -776,6 +776,37 @@ export function buildReponseVisiteEmail(args: {
 }
 
 /**
+ * Avis à l'artisan : quelqu'un a demandé des jours depuis le lien de
+ * planning partagé. La demande attend sa réponse dans l'agenda.
+ */
+export function buildDemandePlanningEmail(args: {
+  titre: string;
+  corps: string;
+  nom: string;
+  contact: string | null;
+  message: string | null;
+  joursTexte: string[];
+  plage: string;
+}): { subject: string; html: string; text: string } {
+  const resume: Array<[string, string]> = [
+    ["Demandeur", args.nom],
+    [args.joursTexte.length > 1 ? "Jours" : "Jour", args.joursTexte.join(", ")],
+    ["Horaires", args.plage],
+  ];
+  if (args.contact) resume.push(["Contact", args.contact]);
+  if (args.message) resume.push(["Précision", args.message]);
+  return emailDepuisContenu(args.titre, {
+    titre: args.titre,
+    apercu: args.corps,
+    salutation: "Bonjour,",
+    paragraphes: [args.corps],
+    resume,
+    conclusion: "Acceptez ou refusez la demande depuis l'agenda : acceptée, elle devient un rendez-vous ; refusée, le jour redevient libre sur le lien.",
+    signature: { nom: NOM_APPLICATION },
+  });
+}
+
+/**
  * Confirmation d'une visite d'entretien convenue avec le client (date,
  * heure, adresse de l'installation) — envoyée depuis « Planifier la
  * visite ». Sans heure : « dans la journée ».

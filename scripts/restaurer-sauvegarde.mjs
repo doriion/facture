@@ -72,6 +72,8 @@ export const ORDRE_RESTAURATION = [
   "taches_photos",
   // Propositions de visite : après contrats_maintenance et interventions.
   "visites_propositions",
+  // Demandes du planning partagé : après interventions.
+  "demandes_planning",
 ];
 
 /**

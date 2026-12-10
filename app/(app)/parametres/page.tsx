@@ -11,6 +11,8 @@ import { TauxCotisationsCard } from "@/components/parametres/taux-cotisations-ca
 import { BaremeEntretienCard } from "@/components/parametres/bareme-entretien-card";
 import { AutomatisationsCard } from "@/components/parametres/automatisations-card";
 import { HorairesVisitesCard } from "@/components/parametres/horaires-visites-card";
+import { PlanningPartageCard } from "@/components/parametres/planning-partage-card";
+import { getLienPlanning } from "@/lib/actions/planning-partage";
 import { normaliserHoraires } from "@/lib/horaires-visites";
 import { RappelsPushCard } from "@/components/parametres/rappels-push-card";
 import { OngletsMobileCard } from "@/components/parametres/onglets-mobile-card";
@@ -42,7 +44,7 @@ export const metadata = { title: "Paramètres — NG Gestion" };
 export default async function ParametresPage() {
   // Tout en parallèle : six allers-retours en série faisaient
   // attendre la page plusieurs secondes sur réseau mobile.
-  const [profil, bareme, baremeEntretien, journal, appareilsPush, mfa, urlMcp, urlMcpPublique] =
+  const [profil, bareme, baremeEntretien, journal, appareilsPush, mfa, urlMcp, urlMcpPublique, lienPlanning] =
     await Promise.all([
       getProfil(),
       getBaremeCotisations(),
@@ -52,6 +54,7 @@ export default async function ParametresPage() {
       etatMfa(),
       urlConnecteurMcp(),
       urlPubliqueMcp(),
+      getLienPlanning(),
     ]);
   const logoUrl = await getLogoUrl(profil?.logo_url);
   const reglagesPush = {
@@ -112,6 +115,8 @@ export default async function ParametresPage() {
       <AssistantClaudeCard url={urlMcp} urlPublique={urlMcpPublique} />
 
       <CalendarSyncCard initialToken={profil?.calendar_token ?? null} />
+
+      <PlanningPartageCard lienInitial={lienPlanning} />
 
       <ExternalCalendarCard
         initialUrl={profil?.external_calendar_url ?? null}
