@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+
+import { demandePlanningSchema, journeeParDefaut, joursPlanning, plagesOccupees } from "./planning-partage";
+
+const occ = (date: string, debut: string | null, fin: string | null, date_end = date) => ({
+  date_start: date,
+  date_end,
+  heure_debut: debut,
+  heure_fin: fin,
+  libelle: "MARTIN Paul · 12 rue des Lilas",
+});
+
+describe("plagesOccupees", () => {
+  it("fusionne les rendez-vous qui se touchent ou se chevauchent", () => {
+    expect(
+      plagesOccupees("2026-12-11", [
+        occ("2026-12-11", "08:30:00", "10:45:00"),
+        occ("2026-12-11", "08:30:00", "12:15:00"),
+        occ("2026-12-11", "13:30:00", "15:00:00"),
+      ]),
+    ).toEqual([
+      { debut: "08:30", fin: "12:15" },
+      { debut: "13:30", fin: "15:00" },
+    ]);
+  });
+  it("sans heure de fin : une heure ; sans heure ou sur plusieurs jours : journée entière", () => {
+    expect(plagesOccupees("2026-12-11", [occ("2026-12-11", "09:00:00", null)])).toEqual([{ debut: "09:00", fin: "10:00" }]);
+    expect(plagesOccupees("2026-12-11", [occ("2026-12-11", null, null)])).toBeNull();
+    expect(plagesOccupees("2026-12-15", [occ("2026-12-14", "08:00:00", "17:00:00", "2026-12-16")])).toBeNull();
+  });
+});
+
+describe("joursPlanning", () => {
+  const jours = joursPlanning({
+    depuis: "2026-12-21", // lundi
+    jours: 7,
+    occupations: [occ("2026-12-21", "08:00:00", "19:00:00"), occ("2026-12-22", "13:30:00", "16:45:00")],
+    demandes: ["2026-12-23", "2026-12-22"],
+  });
+  it("ne garde que les jours travaillés", () => {
+    expect(jours.map((j) => j.date)).toEqual(["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25"]);
+  });
+  it("occupé dès le premier rendez-vous, demandé, libre, férié", () => {
+    expect(jours.map((j) => j.etat)).toEqual(["occupe", "occupe", "demande", "libre", "ferie"]);
+    expect(jours[1]!.plages).toEqual([{ debut: "13:30", fin: "16:45" }]);
+  });
+  it("ne laisse passer aucun libellé de rendez-vous", () => {
+    expect(JSON.stringify(jours)).not.toContain("MARTIN");
+  });
+  it("suit les jours travaillés de l'artisan", () => {
+    const samedi = joursPlanning({
+      depuis: "2026-12-12",
+      jours: 2,
+      occupations: [],
+      demandes: [],
+      horaires: { jours: [6], matin: { debut: "09:00", fin: "12:00" }, apres_midi: null },
+    });
+    expect(samedi).toEqual([{ date: "2026-12-12", etat: "libre", plages: [] }]);
+  });
+});
+
+describe("journeeParDefaut", () => {
+  it("du début du matin à la fin de l'après-midi", () => {
+    expect(journeeParDefaut()).toEqual({ debut: "08:00", fin: "18:00" });
+    expect(journeeParDefaut({ jours: [1], matin: null, apres_midi: { debut: "13:00", fin: "17:00" } })).toEqual({ debut: "13:00", fin: "17:00" });
+  });
+});
+
+describe("demandePlanningSchema", () => {
+  const base = { jours: ["2026-12-23"], debut: "08:30", fin: "17:00", nom: "Brice" };
+  it("accepte une demande complète ou minimale", () => {
+    expect(demandePlanningSchema.safeParse(base).success).toBe(true);
+    expect(demandePlanningSchema.safeParse({ ...base, contact: "06 00 00 00 00", message: "Pose bi-split" }).success).toBe(true);
+  });
+  it("refuse sans jour, sans nom, ou avec des heures inversées", () => {
+    expect(demandePlanningSchema.safeParse({ ...base, jours: [] }).success).toBe(false);
+    expect(demandePlanningSchema.safeParse({ ...base, nom: " " }).success).toBe(false);
+    expect(demandePlanningSchema.safeParse({ ...base, debut: "17:00", fin: "08:00" }).success).toBe(false);
+    expect(demandePlanningSchema.safeParse({ ...base, jours: Array(16).fill("2026-12-23") }).success).toBe(false);
+  });
+});

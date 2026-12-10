@@ -50,6 +50,8 @@ export const TABLES_SAUVEGARDE = [
   "push_abonnements",
   // Après contrats_maintenance et interventions (clés étrangères).
   "visites_propositions",
+  // Demandes du planning partagé : après interventions (clé étrangère).
+  "demandes_planning",
 ] as const;
 
 export type TableSauvegarde = (typeof TABLES_SAUVEGARDE)[number];

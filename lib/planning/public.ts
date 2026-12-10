@@ -1,0 +1,175 @@
+import "server-only";
+
+import { randomUUID } from "node:crypto";
+
+import { createServiceClient } from "@/lib/supabase/service";
+import { aujourdhuiParis } from "@/lib/dates";
+import { ajouterJours, libelleJour } from "@/lib/agenda-vues";
+import { heureLisible } from "@/lib/visite-entretien";
+import { normaliserHoraires } from "@/lib/horaires-visites";
+import { nomExpediteur, occupationsAgenda, type Profil } from "@/lib/visites/proposer";
+import {
+  HORIZON_PLANNING_JOURS,
+  MAX_DEMANDES_EN_ATTENTE,
+  journeeParDefaut,
+  joursPlanning,
+  type DemandePlanning,
+  type JourPlanning,
+} from "@/lib/planning-partage";
+import { buildDemandePlanningEmail, isEmailConfigured, sendEmail } from "@/lib/email";
+import { envoyerNotification, pushConfigure } from "@/lib/push/envoi";
+
+export type PlanningPublic = {
+  etat: "ok" | "introuvable" | "indisponible";
+  prestataireNom: string;
+  jours: JourPlanning[];
+  /** Jours travaillés (1 = lundi … 7 = dimanche) : colonnes du calendrier. */
+  joursTravailles: number[];
+  journee: { debut: string; fin: string };
+};
+
+type Resolu = { pub: PlanningPublic; profil: Profil | null; nbEnAttente: number };
+
+/**
+ * Planning d'un artisan par le jeton de son lien public — CÔTÉ SERVEUR
+ * UNIQUEMENT (service role). Rien de ce qui sort d'ici ne porte un nom
+ * de client, une adresse ou un intitulé de rendez-vous : seulement
+ * l'état de chaque jour et les heures prises.
+ */
+async function resoudre(token: string): Promise<Resolu> {
+  const vide: PlanningPublic = {
+    etat: "introuvable",
+    prestataireNom: "Votre artisan",
+    jours: [],
+    joursTravailles: [1, 2, 3, 4, 5],
+    journee: journeeParDefaut(),
+  };
+  if (!token || token.length < 16) return { pub: vide, profil: null, nbEnAttente: 0 };
+  let service: ReturnType<typeof createServiceClient>;
+  try {
+    service = createServiceClient();
+  } catch (e) {
+    console.error("Lien public planning — service indisponible :", e);
+    return { pub: { ...vide, etat: "indisponible" }, profil: null, nbEnAttente: 0 };
+  }
+  const { data: profil, error } = await service.from("profil_entreprise").select("*").eq("planning_token", token).maybeSingle();
+  if (error) return { pub: { ...vide, etat: "indisponible" }, profil: null, nbEnAttente: 0 };
+  if (!profil) return { pub: vide, profil: null, nbEnAttente: 0 };
+
+  const depuis = ajouterJours(aujourdhuiParis(), 1);
+  const jusquau = ajouterJours(depuis, HORIZON_PLANNING_JOURS - 1);
+  const horaires = normaliserHoraires(profil.horaires_visites);
+  const [occupations, { data: demandes }] = await Promise.all([
+    occupationsAgenda(service, profil.user_id, depuis, jusquau, undefined, profil.external_calendar_url),
+    service
+      .from("demandes_planning")
+      .select("date_jour")
+      .eq("user_id", profil.user_id)
+      .eq("statut", "en_attente")
+      .gte("date_jour", depuis),
+  ]);
+  return {
+    profil,
+    nbEnAttente: demandes?.length ?? 0,
+    pub: {
+      etat: "ok",
+      prestataireNom: nomExpediteur(profil),
+      jours: joursPlanning({
+        depuis,
+        jours: HORIZON_PLANNING_JOURS,
+        occupations,
+        demandes: (demandes ?? []).map((d) => d.date_jour),
+        horaires,
+      }),
+      joursTravailles: horaires.jours,
+      journee: journeeParDefaut(horaires),
+    },
+  };
+}
+
+export async function getPlanningParToken(token: string): Promise<PlanningPublic> {
+  return (await resoudre(token)).pub;
+}
+
+export type ResultatDemande =
+  | { ok: true; jours: string[] }
+  | { ok: false; error: string; code: 400 | 404 | 409 | 429 | 503 };
+
+/**
+ * Demande de jours depuis le lien public : chaque jour est revérifié
+ * contre l'agenda du moment, puis la demande attend la réponse de
+ * l'artisan (e-mail + notification). Rien n'entre dans l'agenda avant
+ * qu'il accepte.
+ */
+export async function demanderJours(token: string, demande: DemandePlanning): Promise<ResultatDemande> {
+  const { pub, profil, nbEnAttente } = await resoudre(token);
+  if (pub.etat === "indisponible") {
+    return { ok: false, code: 503, error: "Service momentanément indisponible — réessayez dans quelques minutes." };
+  }
+  if (pub.etat !== "ok" || !profil) return { ok: false, code: 404, error: "Ce lien n'est plus valable." };
+
+  const jours = [...new Set(demande.jours)].sort();
+  const libres = new Set(pub.jours.filter((j) => j.etat === "libre").map((j) => j.date));
+  const pris = jours.filter((j) => !libres.has(j));
+  if (pris.length > 0) {
+    return {
+      ok: false,
+      code: 409,
+      error: `${pris.map((j) => libelleJour(j)).join(", ")} : ${pris.length > 1 ? "ces jours ne sont plus libres" : "ce jour n'est plus libre"}. Le planning vient d'être mis à jour.`,
+    };
+  }
+  if (nbEnAttente + jours.length > MAX_DEMANDES_EN_ATTENTE) {
+    return { ok: false, code: 429, error: `Trop de demandes en attente : contactez directement ${pub.prestataireNom}.` };
+  }
+
+  const service = createServiceClient();
+  const lot_id = randomUUID();
+  const contact = demande.contact?.trim() || null;
+  const message = demande.message?.trim() || null;
+  const { error } = await service.from("demandes_planning").insert(
+    jours.map((date_jour) => ({
+      user_id: profil.user_id,
+      lot_id,
+      date_jour,
+      heure_debut: `${demande.debut}:00`,
+      heure_fin: `${demande.fin}:00`,
+      demandeur_nom: demande.nom.trim(),
+      demandeur_contact: contact,
+      message,
+    })),
+  );
+  if (error) {
+    // 23505 : quelqu'un vient de demander l'un de ces jours.
+    if (error.code === "23505") {
+      return { ok: false, code: 409, error: "L'un de ces jours vient d'être demandé par quelqu'un d'autre. Le planning vient d'être mis à jour." };
+    }
+    return { ok: false, code: 503, error: "La demande n'a pas pu être enregistrée — réessayez dans quelques minutes." };
+  }
+
+  const joursTexte = jours.map((j) => libelleJour(j));
+  const plage = `${heureLisible(demande.debut)} – ${heureLisible(demande.fin)}`;
+  const titre = `${demande.nom.trim()} demande ${jours.length > 1 ? `${jours.length} jours` : "un jour"}`;
+  const corps = `${joursTexte.join(", ")}, ${plage}.`;
+  try {
+    if (profil.email_pro && isEmailConfigured()) {
+      const email = buildDemandePlanningEmail({ titre, corps, nom: demande.nom.trim(), contact, message, joursTexte, plage });
+      await sendEmail({ to: profil.email_pro, subject: email.subject, html: email.html, text: email.text });
+    }
+    if (pushConfigure()) {
+      const { data: abonnements } = await service
+        .from("push_abonnements")
+        .select("endpoint, p256dh, auth")
+        .eq("user_id", profil.user_id);
+      for (const a of abonnements ?? []) {
+        const r = await envoyerNotification(a, { titre, corps, url: "/agenda", tag: `planning-${lot_id}` });
+        if (r.resultat === "expire") {
+          await service.from("push_abonnements").delete().eq("endpoint", a.endpoint).eq("user_id", profil.user_id);
+        }
+      }
+    }
+  } catch (e) {
+    // La demande est enregistrée : un avis qui ne part pas ne l'annule pas.
+    console.error("Planning partagé — avis à l'artisan non parti :", e);
+  }
+  return { ok: true, jours };
+}
