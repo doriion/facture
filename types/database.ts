@@ -498,6 +498,9 @@ export type Database = {
           demandeur_nom: string;
           demandeur_contact: string | null;
           message: string | null;
+          couleur: string | null;
+          chantier: string | null;
+          adresse: string | null;
           statut: string;
           intervention_id: string | null;
           created_at: string;
@@ -513,6 +516,9 @@ export type Database = {
           demandeur_nom: string;
           demandeur_contact?: string | null;
           message?: string | null;
+          couleur?: string | null;
+          chantier?: string | null;
+          adresse?: string | null;
           statut?: string;
           intervention_id?: string | null;
           created_at?: string;
@@ -528,6 +534,9 @@ export type Database = {
           demandeur_nom?: string;
           demandeur_contact?: string | null;
           message?: string | null;
+          couleur?: string | null;
+          chantier?: string | null;
+          adresse?: string | null;
           statut?: string;
           intervention_id?: string | null;
           created_at?: string;

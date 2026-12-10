@@ -9,6 +9,12 @@ import { createClient } from "@/lib/supabase/server";
 import { aujourdhuiParis } from "@/lib/dates";
 import { formatDateFr } from "@/lib/format";
 import { baseUrlPublique } from "@/lib/url-publique";
+import { libelleJour } from "@/lib/agenda-vues";
+import { heureLisible } from "@/lib/visite-entretien";
+import { estEmail } from "@/lib/planning-partage";
+import { normaliserCouleur } from "@/lib/agenda-colors";
+import { completerRattachement } from "@/lib/rattachement-serveur";
+import { buildReponsePlanningEmail, isEmailConfigured, sendEmail, signatureDepuisProfil } from "@/lib/email";
 
 type ActionResult<T = void> =
   | { ok: true; data: T }
@@ -23,6 +29,9 @@ export type DemandeEnAttente = {
   demandeur_nom: string;
   demandeur_contact: string | null;
   message: string | null;
+  couleur: string | null;
+  chantier: string | null;
+  adresse: string | null;
   created_at: string;
 };
 
@@ -81,7 +90,7 @@ export async function listDemandesPlanning(): Promise<DemandeEnAttente[]> {
   if (!user) return [];
   const { data } = await supabase
     .from("demandes_planning")
-    .select("id, lot_id, date_jour, heure_debut, heure_fin, demandeur_nom, demandeur_contact, message, created_at")
+    .select("id, lot_id, date_jour, heure_debut, heure_fin, demandeur_nom, demandeur_contact, message, couleur, chantier, adresse, created_at")
     .eq("user_id", user.id)
     .eq("statut", "en_attente")
     .gte("date_jour", aujourdhuiParis())
@@ -94,8 +103,10 @@ const idsSchema = z.array(z.string().uuid()).min(1).max(60);
 
 /**
  * Réponse à des demandes : acceptées, elles deviennent des rendez-vous
- * de l'agenda (le jour passe « occupé » sur le lien) ; refusées, le
- * jour redevient libre.
+ * de l'agenda (le jour passe « occupé » sur le lien), dans la couleur
+ * choisie par le demandeur, rattachés à sa fiche quand elle existe ;
+ * refusées, le jour redevient libre. Dans les deux cas, la personne est
+ * prévenue par e-mail si elle en a laissé un.
  */
 export async function repondreDemandesPlanningAction(
   ids: string[],
@@ -116,20 +127,28 @@ export async function repondreDemandesPlanningAction(
     .in("id", parsed.data)
     .eq("user_id", user.id)
     .eq("statut", "en_attente")
-    .select("id, date_jour, heure_debut, heure_fin, demandeur_nom, demandeur_contact, message, created_at");
+    .select("id, lot_id, date_jour, heure_debut, heure_fin, demandeur_nom, demandeur_contact, message, couleur, chantier, adresse, created_at");
   if (error) return { ok: false, error: error.message };
 
   if (reponse === "acceptee") {
     for (const d of demandes ?? []) {
+      // Même forme que les rendez-vous saisis à la main : « Nom — travaux »,
+      // puis l'adresse à la ligne (lue par l'itinéraire et le rattachement).
+      const description = [[d.demandeur_nom, d.chantier || d.message].filter(Boolean).join(" — "), d.adresse, d.chantier ? d.message : null]
+        .filter(Boolean)
+        .join("\n");
+      const rattache = await completerRattachement(supabase, { client_id: null, donneur_ordre_id: null, description: `${description}\n${d.demandeur_contact ?? ""}` });
       const { data: intervention, error: erreurRdv } = await supabase
         .from("interventions")
         .insert({
           user_id: user.id,
+          client_id: rattache.client_id ?? null,
+          donneur_ordre_id: rattache.donneur_ordre_id ?? null,
           date_intervention: d.date_jour,
           heure_debut: d.heure_debut,
           heure_fin: d.heure_fin,
           type: "autre",
-          description: [d.demandeur_nom, d.message].filter(Boolean).join(" — "),
+          description,
           notes: [
             `Demande reçue par le lien de planning le ${formatDateFr(d.created_at.slice(0, 10))}.`,
             d.demandeur_contact ? `Contact : ${d.demandeur_contact}` : null,
@@ -146,8 +165,64 @@ export async function repondreDemandesPlanningAction(
         return { ok: false, error: erreurRdv?.message ?? "Rendez-vous non créé." };
       }
       await supabase.from("demandes_planning").update({ intervention_id: intervention.id }).eq("id", d.id).eq("user_id", user.id);
+      // La couleur choisie par le demandeur devient celle du rendez-vous.
+      const hex = normaliserCouleur(d.couleur);
+      if (hex) {
+        await supabase
+          .from("agenda_couleurs_evenements")
+          .upsert({ user_id: user.id, evenement_cle: `intervention:${intervention.id}`, couleur: hex, updated_at: new Date().toISOString() }, { onConflict: "user_id,evenement_cle" });
+      }
     }
   }
+  await prevenirDemandeur(supabase, user.id, demandes ?? [], reponse);
   revalidatePath("/agenda");
   return { ok: true, data: demandes?.length ?? 0 };
+}
+
+type DemandeTraitee = Pick<DemandeEnAttente, "lot_id" | "date_jour" | "heure_debut" | "heure_fin" | "demandeur_nom" | "demandeur_contact" | "chantier">;
+
+/**
+ * Un e-mail par lot au demandeur qui a laissé une adresse : les jours
+ * acceptés (ou refusés), les horaires, qui appeler. Un envoi qui échoue
+ * ne remet pas la réponse en cause.
+ */
+async function prevenirDemandeur(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  demandes: DemandeTraitee[],
+  reponse: "acceptee" | "refusee",
+): Promise<void> {
+  const avecEmail = demandes.filter((d) => estEmail(d.demandeur_contact));
+  if (avecEmail.length === 0 || !isEmailConfigured()) return;
+  try {
+    const { data: profil } = await supabase.from("profil_entreprise").select("*").eq("user_id", userId).maybeSingle();
+    const artisanNom = profil?.nom_commercial || [profil?.prenom, profil?.nom].filter(Boolean).join(" ") || "Votre artisan";
+    const lien = profil?.planning_token ? `${await baseUrlPublique()}/planning/${profil.planning_token}` : await baseUrlPublique();
+    const lots = new Map<string, DemandeTraitee[]>();
+    for (const d of avecEmail) lots.set(d.lot_id, [...(lots.get(d.lot_id) ?? []), d]);
+    for (const lot of lots.values()) {
+      const premier = lot[0]!;
+      const email = buildReponsePlanningEmail({
+        acceptee: reponse === "acceptee",
+        demandeurNom: premier.demandeur_nom,
+        artisanNom,
+        artisanTelephone: profil?.telephone ?? null,
+        joursTexte: lot.map((d) => libelleJour(d.date_jour)),
+        plage: `${heureLisible(premier.heure_debut)} – ${heureLisible(premier.heure_fin)}`,
+        chantier: premier.chantier,
+        lienPlanning: lien,
+        signature: signatureDepuisProfil(profil, artisanNom),
+      });
+      await sendEmail({
+        to: premier.demandeur_contact!.trim(),
+        subject: email.subject,
+        html: email.html,
+        text: email.text,
+        replyTo: profil?.email_pro ?? undefined,
+        fromName: artisanNom,
+      });
+    }
+  } catch (e) {
+    console.error("Planning partagé — réponse au demandeur non envoyée :", e);
+  }
 }

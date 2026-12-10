@@ -19,6 +19,40 @@ export const MAX_JOURS_PAR_DEMANDE = 15;
 /** Demandes en attente au plus : au-delà, le lien n'en accepte plus. */
 export const MAX_DEMANDES_EN_ATTENTE = 60;
 
+/**
+ * Couleurs proposées à la personne qui demande des jours : la sienne
+ * colore ses jours sur le lien, puis le rendez-vous dans l'agenda.
+ * Teintes franches, lisibles en texte blanc.
+ */
+export const COULEURS_DEMANDE: Array<{ hex: string; label: string }> = [
+  { hex: "#2563eb", label: "Bleu" },
+  { hex: "#059669", label: "Vert" },
+  { hex: "#d97706", label: "Orange" },
+  { hex: "#dc2626", label: "Rouge" },
+  { hex: "#7c3aed", label: "Violet" },
+  { hex: "#0891b2", label: "Turquoise" },
+  { hex: "#db2777", label: "Rose" },
+  { hex: "#475569", label: "Gris" },
+];
+
+export type DemiJournees = {
+  journee: { debut: string; fin: string };
+  matin: { debut: string; fin: string } | null;
+  apres_midi: { debut: string; fin: string } | null;
+};
+
+/** Créneaux prêts à cocher (journée, matin, après-midi), d'après les horaires de l'artisan. */
+export function demiJournees(horaires: HorairesVisites = horairesParDefaut()): DemiJournees {
+  return { journee: journeeParDefaut(horaires), matin: horaires.matin, apres_midi: horaires.apres_midi };
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/** Le contact donné est une adresse e-mail (on peut y répondre par écrit). */
+export function estEmail(contact: string | null | undefined): boolean {
+  return !!contact && EMAIL_RE.test(contact.trim());
+}
+
 export type EtatJour = "libre" | "occupe" | "demande" | "ferie";
 
 export type JourPlanning = {
@@ -122,6 +156,16 @@ export const demandePlanningSchema = z
     nom: z.string().trim().min(2, "Indiquez votre nom ou votre société.").max(80),
     contact: z.string().trim().max(120).optional().or(z.literal("")),
     message: z.string().trim().max(500).optional().or(z.literal("")),
+    /** Couleur choisie (#rrggbb), celle du rendez-vous dans l'agenda. */
+    couleur: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(/^#[0-9a-f]{6}$/, "Couleur invalide.")
+      .optional()
+      .or(z.literal("")),
+    chantier: z.string().trim().max(200, "Décrivez le chantier en 200 caractères au plus.").optional().or(z.literal("")),
+    adresse: z.string().trim().max(200, "Adresse trop longue.").optional().or(z.literal("")),
   })
   .refine((d) => d.debut < d.fin, { message: "L'heure de fin doit suivre l'heure de début." });
 export type DemandePlanning = z.infer<typeof demandePlanningSchema>;

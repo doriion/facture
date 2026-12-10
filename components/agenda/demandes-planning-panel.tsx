@@ -48,11 +48,17 @@ export function DemandesPlanningPanel({ demandes }: { demandes: DemandeEnAttente
         const premier = lot[0]!;
         return (
           <div key={premier.lot_id} className="space-y-2 rounded-md border bg-background p-3 text-sm">
-            <div>
-              <p className="font-medium">{premier.demandeur_nom}</p>
-              {(premier.message || premier.demandeur_contact) && (
-                <p className="text-muted-foreground">{[premier.message, premier.demandeur_contact].filter(Boolean).join(" · ")}</p>
-              )}
+            <div className="flex items-start gap-2">
+              {premier.couleur && <span className="mt-1 size-3.5 shrink-0 rounded-full ring-1 ring-black/10" style={{ backgroundColor: premier.couleur }} aria-hidden />}
+              <div className="min-w-0">
+                <p className="font-medium">
+                  {premier.demandeur_nom}
+                  {premier.chantier && <span className="font-normal"> — {premier.chantier}</span>}
+                </p>
+                {(premier.adresse || premier.message || premier.demandeur_contact) && (
+                  <p className="text-muted-foreground">{[premier.adresse, premier.message, premier.demandeur_contact].filter(Boolean).join(" · ")}</p>
+                )}
+              </div>
             </div>
             <ul className="space-y-1.5">
               {lot.map((d) => (

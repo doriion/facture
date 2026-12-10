@@ -13,7 +13,7 @@ import {
   recurrenceSchema,
   typeJamaisFacture,
 } from "@/lib/validations/intervention";
-import { clientCorrespondant, donneurCorrespondant } from "@/lib/rattachement-auto";
+import { completerRattachement } from "@/lib/rattachement-serveur";
 import {
   MAX_OCCURRENCES,
   datesOccurrences,
@@ -248,26 +248,6 @@ async function synchroniserVisiteLiee(
     .eq("id", lien.contrat_id);
   revalidatePath("/maintenance");
   revalidatePath(`/maintenance/${lien.contrat_id}`);
-}
-
-/**
- * Client et donneur d'ordre déduits du descriptif quand ils ne sont pas
- * renseignés : fiche désignée sans ambiguïté (nom complet ou téléphone),
- * société dont le repère de planning figure dans le texte. Rien n'est
- * deviné au doute (lib/rattachement-auto).
- */
-async function completerRattachement<T extends { client_id?: string | null; donneur_ordre_id?: string | null; description?: string }>(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  v: T,
-): Promise<T> {
-  if ((v.client_id && v.donneur_ordre_id) || !v.description?.trim()) return v;
-  const { data } = await supabase.from("clients").select("id, nom, raison_sociale, telephone, est_donneur_ordre, marqueur_planning");
-  const fiches = data ?? [];
-  return {
-    ...v,
-    client_id: v.client_id || clientCorrespondant(v.description, fiches)?.id || v.client_id,
-    donneur_ordre_id: v.donneur_ordre_id || donneurCorrespondant(v.description, fiches.filter((c) => c.est_donneur_ordre))?.id || v.donneur_ordre_id,
-  };
 }
 
 export async function createInterventionAction(

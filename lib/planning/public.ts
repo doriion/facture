@@ -11,9 +11,11 @@ import { nomExpediteur, occupationsAgenda, type Profil } from "@/lib/visites/pro
 import {
   HORIZON_PLANNING_JOURS,
   MAX_DEMANDES_EN_ATTENTE,
+  demiJournees,
   journeeParDefaut,
   joursPlanning,
   type DemandePlanning,
+  type DemiJournees,
   type JourPlanning,
 } from "@/lib/planning-partage";
 import { buildDemandePlanningEmail, isEmailConfigured, sendEmail } from "@/lib/email";
@@ -26,6 +28,8 @@ export type PlanningPublic = {
   /** Jours travaillés (1 = lundi … 7 = dimanche) : colonnes du calendrier. */
   joursTravailles: number[];
   journee: { debut: string; fin: string };
+  /** Créneaux prêts à cocher : journée, matin, après-midi. */
+  creneaux: DemiJournees;
 };
 
 type Resolu = { pub: PlanningPublic; profil: Profil | null; nbEnAttente: number };
@@ -43,6 +47,7 @@ async function resoudre(token: string): Promise<Resolu> {
     jours: [],
     joursTravailles: [1, 2, 3, 4, 5],
     journee: journeeParDefaut(),
+    creneaux: demiJournees(),
   };
   if (!token || token.length < 16) return { pub: vide, profil: null, nbEnAttente: 0 };
   let service: ReturnType<typeof createServiceClient>;
@@ -83,6 +88,7 @@ async function resoudre(token: string): Promise<Resolu> {
       }),
       joursTravailles: horaires.jours,
       journee: journeeParDefaut(horaires),
+      creneaux: demiJournees(horaires),
     },
   };
 }
@@ -92,7 +98,7 @@ export async function getPlanningParToken(token: string): Promise<PlanningPublic
 }
 
 export type ResultatDemande =
-  | { ok: true; jours: string[] }
+  | { ok: true; jours: string[]; lot_id: string }
   | { ok: false; error: string; code: 400 | 404 | 409 | 429 | 503 };
 
 /**
@@ -126,6 +132,9 @@ export async function demanderJours(token: string, demande: DemandePlanning): Pr
   const lot_id = randomUUID();
   const contact = demande.contact?.trim() || null;
   const message = demande.message?.trim() || null;
+  const couleur = demande.couleur?.trim() || null;
+  const chantier = demande.chantier?.trim() || null;
+  const adresse = demande.adresse?.trim() || null;
   const { error } = await service.from("demandes_planning").insert(
     jours.map((date_jour) => ({
       user_id: profil.user_id,
@@ -136,6 +145,9 @@ export async function demanderJours(token: string, demande: DemandePlanning): Pr
       demandeur_nom: demande.nom.trim(),
       demandeur_contact: contact,
       message,
+      couleur,
+      chantier,
+      adresse,
     })),
   );
   if (error) {
@@ -149,10 +161,10 @@ export async function demanderJours(token: string, demande: DemandePlanning): Pr
   const joursTexte = jours.map((j) => libelleJour(j));
   const plage = `${heureLisible(demande.debut)} – ${heureLisible(demande.fin)}`;
   const titre = `${demande.nom.trim()} demande ${jours.length > 1 ? `${jours.length} jours` : "un jour"}`;
-  const corps = `${joursTexte.join(", ")}, ${plage}.`;
+  const corps = `${[chantier, joursTexte.join(", ")].filter(Boolean).join(" — ")}, ${plage}.`;
   try {
     if (profil.email_pro && isEmailConfigured()) {
-      const email = buildDemandePlanningEmail({ titre, corps, nom: demande.nom.trim(), contact, message, joursTexte, plage });
+      const email = buildDemandePlanningEmail({ titre, corps, nom: demande.nom.trim(), contact, message, chantier, adresse, joursTexte, plage });
       await sendEmail({ to: profil.email_pro, subject: email.subject, html: email.html, text: email.text });
     }
     if (pushConfigure()) {
@@ -171,5 +183,25 @@ export async function demanderJours(token: string, demande: DemandePlanning): Pr
     // La demande est enregistrée : un avis qui ne part pas ne l'annule pas.
     console.error("Planning partagé — avis à l'artisan non parti :", e);
   }
-  return { ok: true, jours };
+  return { ok: true, jours, lot_id };
+}
+
+export type StatutDemandePublique = { lot_id: string; date_jour: string; heure_debut: string; heure_fin: string; statut: string };
+
+/**
+ * Où en sont les demandes d'un visiteur : seulement celles dont il
+ * connaît les identifiants de lot (gardés sur son téléphone). Rien
+ * d'autre ne sort — ni nom, ni les demandes des autres.
+ */
+export async function statutsDemandes(token: string, lotIds: string[]): Promise<StatutDemandePublique[]> {
+  const { pub, profil } = await resoudre(token);
+  if (pub.etat !== "ok" || !profil || lotIds.length === 0) return [];
+  const service = createServiceClient();
+  const { data } = await service
+    .from("demandes_planning")
+    .select("lot_id, date_jour, heure_debut, heure_fin, statut")
+    .eq("user_id", profil.user_id)
+    .in("lot_id", lotIds.slice(0, 50))
+    .order("date_jour");
+  return (data ?? []).map((d) => ({ ...d, heure_debut: d.heure_debut.slice(0, 5), heure_fin: d.heure_fin.slice(0, 5) }));
 }
