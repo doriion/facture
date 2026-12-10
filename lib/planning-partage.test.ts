@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { COULEURS_DEMANDE, demandePlanningSchema, demiJournees, estEmail, journeeParDefaut, joursPlanning, plagesOccupees } from "./planning-partage";
+import { COULEURS_DEMANDE, couleurProposee, demandePlanningSchema, demiJournees, estEmail, journeeParDefaut, joursPlanning, plagesOccupees } from "./planning-partage";
 
 const occ = (date: string, debut: string | null, fin: string | null, date_end = date) => ({
   date_start: date,
@@ -108,5 +108,17 @@ describe("demiJournees / estEmail", () => {
     expect(estEmail("brice@example.com")).toBe(true);
     expect(estEmail(" 06 12 34 56 78 ")).toBe(false);
     expect(estEmail(null)).toBe(false);
+  });
+});
+
+describe("couleurProposee", () => {
+  it("propose la première couleur que personne en attente n'utilise", () => {
+    expect(couleurProposee([])).toBe(COULEURS_DEMANDE[0]!.hex);
+    expect(couleurProposee([COULEURS_DEMANDE[0]!.hex, COULEURS_DEMANDE[1]!.hex.toUpperCase(), null])).toBe(COULEURS_DEMANDE[2]!.hex);
+  });
+  it("toutes prises : la première ; une couleur choisie est toujours gardée", () => {
+    expect(couleurProposee(COULEURS_DEMANDE.map((c) => c.hex))).toBe(COULEURS_DEMANDE[0]!.hex);
+    expect(couleurProposee([], " #DB2777 ")).toBe("#db2777");
+    expect(couleurProposee([], "rouge")).toBe(COULEURS_DEMANDE[0]!.hex);
   });
 });

@@ -54,6 +54,7 @@ export default async function PlanningPage(props: { params: Promise<{ token: str
           joursTravailles={planning.joursTravailles}
           creneaux={planning.creneaux}
           prestataireNom={planning.prestataireNom}
+          couleurProposee={planning.couleurProposee}
         />
       </div>
     </Coquille>

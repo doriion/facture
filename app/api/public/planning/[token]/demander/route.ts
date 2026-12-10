@@ -31,7 +31,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ token: s
   try {
     const res = await demanderJours(token, parsed.data);
     if (!res.ok) return NextResponse.json({ ok: false, error: res.error }, { status: res.code });
-    return NextResponse.json({ ok: true, jours: res.jours, lot_id: res.lot_id });
+    return NextResponse.json({ ok: true, jours: res.jours, lot_id: res.lot_id, couleur: res.couleur });
   } catch (e) {
     Sentry.captureException(e, { tags: { route: "planning/demander" } });
     return NextResponse.json(

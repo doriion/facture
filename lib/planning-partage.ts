@@ -35,6 +35,19 @@ export const COULEURS_DEMANDE: Array<{ hex: string; label: string }> = [
   { hex: "#475569", label: "Gris" },
 ];
 
+/**
+ * Couleur proposée à un nouveau demandeur : la première que personne
+ * n'utilise parmi les demandes en attente, pour que deux personnes
+ * n'aient pas la même dans l'agenda ; toutes prises, la première.
+ * Une couleur déjà choisie (`choisie`) est toujours gardée.
+ */
+export function couleurProposee(prises: Array<string | null | undefined>, choisie?: string | null): string {
+  const c = choisie?.trim().toLowerCase();
+  if (c && /^#[0-9a-f]{6}$/.test(c)) return c;
+  const occupees = new Set(prises.map((p) => p?.trim().toLowerCase()).filter(Boolean));
+  return (COULEURS_DEMANDE.find((k) => !occupees.has(k.hex)) ?? COULEURS_DEMANDE[0]!).hex;
+}
+
 export type DemiJournees = {
   journee: { debut: string; fin: string };
   matin: { debut: string; fin: string } | null;

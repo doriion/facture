@@ -11,6 +11,7 @@ import { nomExpediteur, occupationsAgenda, type Profil } from "@/lib/visites/pro
 import {
   HORIZON_PLANNING_JOURS,
   MAX_DEMANDES_EN_ATTENTE,
+  couleurProposee,
   demiJournees,
   journeeParDefaut,
   joursPlanning,
@@ -30,6 +31,8 @@ export type PlanningPublic = {
   journee: { debut: string; fin: string };
   /** Créneaux prêts à cocher : journée, matin, après-midi. */
   creneaux: DemiJournees;
+  /** Couleur proposée à un nouveau demandeur (libre parmi les demandes en attente). */
+  couleurProposee: string;
 };
 
 type Resolu = { pub: PlanningPublic; profil: Profil | null; nbEnAttente: number };
@@ -48,6 +51,7 @@ async function resoudre(token: string): Promise<Resolu> {
     joursTravailles: [1, 2, 3, 4, 5],
     journee: journeeParDefaut(),
     creneaux: demiJournees(),
+    couleurProposee: couleurProposee([]),
   };
   if (!token || token.length < 16) return { pub: vide, profil: null, nbEnAttente: 0 };
   let service: ReturnType<typeof createServiceClient>;
@@ -68,7 +72,7 @@ async function resoudre(token: string): Promise<Resolu> {
     occupationsAgenda(service, profil.user_id, depuis, jusquau, undefined, profil.external_calendar_url),
     service
       .from("demandes_planning")
-      .select("date_jour")
+      .select("date_jour, couleur")
       .eq("user_id", profil.user_id)
       .eq("statut", "en_attente")
       .gte("date_jour", depuis),
@@ -89,6 +93,7 @@ async function resoudre(token: string): Promise<Resolu> {
       joursTravailles: horaires.jours,
       journee: journeeParDefaut(horaires),
       creneaux: demiJournees(horaires),
+      couleurProposee: couleurProposee((demandes ?? []).map((d) => d.couleur)),
     },
   };
 }
@@ -98,7 +103,7 @@ export async function getPlanningParToken(token: string): Promise<PlanningPublic
 }
 
 export type ResultatDemande =
-  | { ok: true; jours: string[]; lot_id: string }
+  | { ok: true; jours: string[]; lot_id: string; couleur: string }
   | { ok: false; error: string; code: 400 | 404 | 409 | 429 | 503 };
 
 /**
@@ -132,7 +137,9 @@ export async function demanderJours(token: string, demande: DemandePlanning): Pr
   const lot_id = randomUUID();
   const contact = demande.contact?.trim() || null;
   const message = demande.message?.trim() || null;
-  const couleur = demande.couleur?.trim() || null;
+  // Jamais sans couleur : celle choisie, sinon celle proposée (libre),
+  // renvoyée au visiteur qui la garde pour ses demandes suivantes.
+  const couleur = demande.couleur?.trim() ? couleurProposee([], demande.couleur) : pub.couleurProposee;
   const chantier = demande.chantier?.trim() || null;
   const adresse = demande.adresse?.trim() || null;
   const { error } = await service.from("demandes_planning").insert(
@@ -183,7 +190,7 @@ export async function demanderJours(token: string, demande: DemandePlanning): Pr
     // La demande est enregistrée : un avis qui ne part pas ne l'annule pas.
     console.error("Planning partagé — avis à l'artisan non parti :", e);
   }
-  return { ok: true, jours, lot_id };
+  return { ok: true, jours, lot_id, couleur };
 }
 
 export type StatutDemandePublique = { lot_id: string; date_jour: string; heure_debut: string; heure_fin: string; statut: string };
