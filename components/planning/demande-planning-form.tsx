@@ -91,7 +91,13 @@ export function DemandePlanningForm({
   /** Créneau de chaque jour choisi ; absent = toute la journée. */
   const [demis, setDemis] = useState<Record<string, Creneau>>({});
   const demiJourneesPossibles = !!creneaux.matin && !!creneaux.apres_midi;
-  const creneauDe = (date: string): Creneau => (demiJourneesPossibles ? (demis[date] ?? "journee") : "journee");
+  /** Ce qui se réserve encore sur un jour libre (journée, ou une seule moitié). */
+  const libresDe = useMemo(() => new Map(jours.filter((j) => j.etat === "libre").map((j) => [j.date, j.libres ?? ["journee"]])), [jours]);
+  const creneauDe = (date: string): Creneau => {
+    if (!demiJourneesPossibles) return "journee";
+    const libres = libresDe.get(date) ?? ["journee"];
+    return demis[date] ?? (libres.includes("journee") ? "journee" : libres[0]!);
+  };
   const horairesDe = (date: string) => {
     const c = creneauDe(date);
     return (c === "matin" ? creneaux.matin : c === "apres_midi" ? creneaux.apres_midi : null) ?? creneaux.journee;
@@ -314,6 +320,8 @@ export function DemandePlanningForm({
                 const mien = mesJours.get(j.date);
                 if (j.etat === "libre") {
                   const coche = choisis.includes(j.date);
+                  const moitie = j.libres && !j.libres.includes("journee") ? j.libres[0] : null;
+                  const libelleLibre = moitie === "matin" ? "Matin libre" : moitie === "apres_midi" ? "Après-midi libre" : "Libre";
                   return (
                     <button
                       key={j.date}
@@ -321,7 +329,7 @@ export function DemandePlanningForm({
                       style={coche ? { ...style, backgroundColor: couleur, borderColor: couleur, color: "#fff" } : style}
                       onClick={() => basculer(j.date)}
                       aria-pressed={coche}
-                      aria-label={`${libelleJour(j.date)}, libre`}
+                      aria-label={`${libelleJour(j.date)}, ${libelleLibre.toLowerCase()}`}
                       className={`${base} cursor-pointer border-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                         coche ? "" : "border-primary/60 bg-background hover:bg-primary/5"
                       }`}
@@ -329,7 +337,7 @@ export function DemandePlanningForm({
                       <span className="text-base font-bold leading-none">{numero}</span>
                       <span className={`flex items-center gap-1 text-xs font-medium leading-tight ${coche ? "" : "text-primary"}`}>
                         {coche && creneauDe(j.date) === "journee" && <Check className="size-3 shrink-0" />}
-                        <span className="break-words">{coche ? (creneauDe(j.date) === "journee" ? "Choisi" : libelleCourt(j.date)) : "Libre"}</span>
+                        <span className="break-words">{coche ? (creneauDe(j.date) === "journee" ? "Choisi" : libelleCourt(j.date)) : libelleLibre}</span>
                       </span>
                     </button>
                   );
@@ -399,6 +407,7 @@ export function DemandePlanningForm({
                       <div className="grid grid-cols-3 gap-1" role="radiogroup" aria-label={`Créneau du ${libelleJour(j)}`}>
                         {CRENEAUX.map((c) => {
                           const actif = creneauDe(j) === c.cle;
+                          const possible = (libresDe.get(j) ?? ["journee"]).includes(c.cle);
                           const t = c.cle === "matin" ? creneaux.matin! : c.cle === "apres_midi" ? creneaux.apres_midi! : creneaux.journee;
                           return (
                             <button
@@ -406,13 +415,14 @@ export function DemandePlanningForm({
                               type="button"
                               role="radio"
                               aria-checked={actif}
+                              disabled={!possible}
                               onClick={() => setDemis((d) => ({ ...d, [j]: c.cle }))}
                               className={`flex min-h-11 flex-col items-center justify-center rounded-md border px-2 text-sm leading-tight transition-colors ${
                                 actif ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:bg-primary/5"
-                              }`}
+                              } disabled:cursor-not-allowed disabled:opacity-40`}
                             >
                               <span className="font-medium">{c.court}</span>
-                              <span className="text-[0.6875rem] opacity-80">{plageCourte(t)}</span>
+                              <span className="text-[0.6875rem] opacity-80">{possible ? plageCourte(t) : "pris"}</span>
                             </button>
                           );
                         })}

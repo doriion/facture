@@ -12,6 +12,7 @@ import {
   HORIZON_PLANNING_JOURS,
   MAX_DEMANDES_EN_ATTENTE,
   couleurProposee,
+  creneauDesHoraires,
   demiJournees,
   horairesDuJour,
   journeeParDefaut,
@@ -74,7 +75,7 @@ async function resoudre(token: string): Promise<Resolu> {
     occupationsAgenda(service, profil.user_id, depuis, jusquau, undefined, profil.external_calendar_url),
     service
       .from("demandes_planning")
-      .select("date_jour, couleur")
+      .select("date_jour, heure_debut, heure_fin, couleur")
       .eq("user_id", profil.user_id)
       .eq("statut", "en_attente")
       .gte("date_jour", depuis),
@@ -89,7 +90,7 @@ async function resoudre(token: string): Promise<Resolu> {
         depuis,
         jours: HORIZON_PLANNING_JOURS,
         occupations,
-        demandes: (demandes ?? []).map((d) => d.date_jour),
+        demandes: (demandes ?? []).map((d) => ({ date: d.date_jour, debut: d.heure_debut, fin: d.heure_fin })),
         horaires,
       }),
       joursTravailles: horaires.jours,
@@ -122,13 +123,15 @@ export async function demanderJours(token: string, demande: DemandePlanning): Pr
   if (pub.etat !== "ok" || !profil) return { ok: false, code: 404, error: "Ce lien n'est plus valable." };
 
   const jours = [...new Set(demande.jours)].sort();
-  const libres = new Set(pub.jours.filter((j) => j.etat === "libre").map((j) => j.date));
-  const pris = jours.filter((j) => !libres.has(j));
+  // Chaque jour est revérifié pour le créneau demandé : la journée
+  // entière exige un jour vide ; une demi-journée, que cette moitié soit libre.
+  const libres = new Map(pub.jours.filter((j) => j.etat === "libre").map((j) => [j.date, j.libres ?? ["journee"]]));
+  const pris = jours.filter((j) => !libres.get(j)?.includes(creneauDesHoraires(horairesDuJour(demande, j), pub.creneaux)));
   if (pris.length > 0) {
     return {
       ok: false,
       code: 409,
-      error: `${pris.map((j) => libelleJour(j)).join(", ")} : ${pris.length > 1 ? "ces jours ne sont plus libres" : "ce jour n'est plus libre"}. Le planning vient d'être mis à jour.`,
+      error: `${pris.map((j) => libelleJour(j)).join(", ")} : ${pris.length > 1 ? "ces jours ne sont plus libres" : "ce jour n'est plus libre"} pour ce créneau. Le planning vient d'être mis à jour.`,
     };
   }
   if (nbEnAttente + jours.length > MAX_DEMANDES_EN_ATTENTE) {

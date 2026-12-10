@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { COULEURS_DEMANDE, couleurProposee, demandePlanningSchema, demiJournees, estEmail, horairesDuJour, libelleCreneau, journeeParDefaut, joursPlanning, plagesOccupees } from "./planning-partage";
+import { COULEURS_DEMANDE, couleurProposee, creneauDesHoraires, demandePlanningSchema, demiJournees, estEmail, horairesDuJour, libelleCreneau, journeeParDefaut, joursPlanning, plagesOccupees } from "./planning-partage";
 
 const occ = (date: string, debut: string | null, fin: string | null, date_end = date) => ({
   date_start: date,
@@ -55,7 +55,38 @@ describe("joursPlanning", () => {
       demandes: [],
       horaires: { jours: [6], matin: { debut: "09:00", fin: "12:00" }, apres_midi: null },
     });
-    expect(samedi).toEqual([{ date: "2026-12-12", etat: "libre", plages: [] }]);
+    expect(samedi).toEqual([{ date: "2026-12-12", etat: "libre", plages: [], libres: ["journee", "matin"] }]);
+  });
+  it("un jour pris le matin se réserve l'après-midi, et inversement ; à cheval, occupé", () => {
+    const j = joursPlanning({
+      depuis: "2026-12-21",
+      jours: 4,
+      occupations: [occ("2026-12-21", "08:00:00", "11:00:00"), occ("2026-12-22", "15:00:00", "17:00:00"), occ("2026-12-23", "11:00:00", "15:00:00")],
+      demandes: [],
+    });
+    expect(j.map((x) => [x.etat, x.libres ?? null])).toEqual([
+      ["libre", ["apres_midi"]],
+      ["libre", ["matin"]],
+      ["occupe", null],
+      ["libre", ["journee", "matin", "apres_midi"]],
+    ]);
+    expect(j[0]!.plages).toEqual([{ debut: "08:00", fin: "11:00" }]);
+  });
+  it("une demande en attente le matin laisse l'après-midi ; les deux moitiés demandées = demandé", () => {
+    const j = joursPlanning({
+      depuis: "2026-12-21",
+      jours: 2,
+      occupations: [],
+      demandes: [
+        { date: "2026-12-21", debut: "08:00:00", fin: "12:00:00" },
+        { date: "2026-12-22", debut: "08:00:00", fin: "12:00:00" },
+        { date: "2026-12-22", debut: "14:00:00", fin: "18:00:00" },
+      ],
+    });
+    expect(j.map((x) => [x.etat, x.libres ?? null])).toEqual([
+      ["libre", ["apres_midi"]],
+      ["demande", null],
+    ]);
   });
 });
 
@@ -97,6 +128,8 @@ describe("libelleCreneau", () => {
     expect(libelleCreneau({ debut: `${c.matin!.debut}:00`, fin: `${c.matin!.fin}:00` }, c)).toBe("le matin");
     expect(libelleCreneau(c.apres_midi!, c)).toBe("l'après-midi");
     expect(libelleCreneau({ debut: "09:30", fin: "11:00" }, c)).toBe("9 h 30 – 11 h");
+    expect(creneauDesHoraires(c.matin!, c)).toBe("matin");
+    expect(creneauDesHoraires({ debut: "09:30", fin: "11:00" }, c)).toBe("journee");
   });
 });
 

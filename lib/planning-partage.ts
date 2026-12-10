@@ -74,7 +74,16 @@ export type JourPlanning = {
   etat: EtatJour;
   /** Heures prises, fusionnées ; vide = journée entière (ou jour libre). */
   plages: Array<{ debut: string; fin: string }>;
+  /**
+   * Jour libre : ce qui se réserve encore. « journee » quand rien n'est
+   * pris ; seulement « matin » ou « apres_midi » quand l'autre moitié
+   * est prise ou déjà demandée.
+   */
+  libres?: Creneau[];
 };
+
+/** Une demande en attente : toute la journée (date seule) ou ses heures. */
+export type DemandeEnAttentePlanning = string | { date: string; debut: string; fin: string };
 
 /** Durée supposée d'un rendez-vous sans heure de fin. */
 const DUREE_SANS_FIN_MIN = 60;
@@ -113,21 +122,28 @@ export function plagesOccupees(date: string, occupations: Occupation[]): Array<{
   return fusion.map(([d, f]) => ({ debut: hhmm(d), fin: hhmm(f) }));
 }
 
+const chevauche = (a: { debut: string; fin: string }, b: { debut: string; fin: string }) => minutes(a.debut) < minutes(b.fin) && minutes(a.fin) > minutes(b.debut);
+
 /**
- * Jours travaillés d'une période avec leur état. Un jour qui porte le
- * moindre rendez-vous est « occupé » : seuls les jours entièrement
- * vides se réservent.
+ * Jours travaillés d'une période avec leur état. Un jour vide se
+ * réserve en entier ; un jour pris (ou déjà demandé) seulement le matin
+ * se réserve l'après-midi, et inversement, quand l'artisan a défini ses
+ * demi-journées. Un jour pris à cheval sur les deux est occupé.
  */
 export function joursPlanning(args: {
   depuis: string;
   jours: number;
   occupations: Occupation[];
-  /** Dates déjà demandées (en attente de réponse). */
-  demandes: string[];
+  /** Demandes en attente de réponse : date seule = journée entière. */
+  demandes: DemandeEnAttentePlanning[];
   horaires?: HorairesVisites;
 }): JourPlanning[] {
   const horaires = args.horaires ?? horairesParDefaut();
-  const demandes = new Set(args.demandes);
+  const demandes = new Map<string, Array<{ debut: string; fin: string } | null>>();
+  for (const dem of args.demandes) {
+    const date = typeof dem === "string" ? dem : dem.date;
+    demandes.set(date, [...(demandes.get(date) ?? []), typeof dem === "string" ? null : { debut: dem.debut.slice(0, 5), fin: dem.fin.slice(0, 5) }]);
+  }
   const feries = new Map<number, Record<string, string>>();
   const resultat: JourPlanning[] = [];
   for (let i = 0, d = args.depuis; i < args.jours; i++, d = ajouterJours(d, 1)) {
@@ -139,13 +155,31 @@ export function joursPlanning(args: {
       continue;
     }
     const pris = args.occupations.some((o) => o.date_start <= d && o.date_end >= d);
-    if (pris) {
-      resultat.push({ date: d, etat: "occupe", plages: plagesOccupees(d, args.occupations) ?? [] });
+    const plages = pris ? plagesOccupees(d, args.occupations) : [];
+    const demandesDuJour = demandes.get(d) ?? [];
+    // Une moitié est libre si ni un rendez-vous ni une demande en attente ne la touche.
+    const moitieLibre = (t: { debut: string; fin: string } | null) =>
+      !!t && plages !== null && !plages.some((p) => chevauche(p, t)) && !demandesDuJour.some((dm) => dm === null || chevauche(dm, t));
+    const matinLibre = moitieLibre(horaires.matin);
+    const apremLibre = moitieLibre(horaires.apres_midi);
+    const journeeLibre = !pris && demandesDuJour.length === 0;
+    if (journeeLibre) {
+      resultat.push({ date: d, etat: "libre", plages: [], libres: ["journee", ...(horaires.matin ? (["matin"] as Creneau[]) : []), ...(horaires.apres_midi ? (["apres_midi"] as Creneau[]) : [])] });
+    } else if (matinLibre !== apremLibre && horaires.matin && horaires.apres_midi) {
+      resultat.push({ date: d, etat: "libre", plages: plages ?? [], libres: [matinLibre ? "matin" : "apres_midi"] });
+    } else if (pris) {
+      resultat.push({ date: d, etat: "occupe", plages: plages ?? [] });
     } else {
-      resultat.push({ date: d, etat: demandes.has(d) ? "demande" : "libre", plages: [] });
+      resultat.push({ date: d, etat: "demande", plages: [] });
     }
   }
   return resultat;
+}
+
+/** Le créneau que représentent des horaires d'après les demi-journées de l'artisan. */
+export function creneauDesHoraires(h: { debut: string; fin: string }, creneaux: DemiJournees): Creneau {
+  const l = libelleCreneau(h, creneaux);
+  return l === "le matin" ? "matin" : l === "l'après-midi" ? "apres_midi" : "journee";
 }
 
 /** Horaires préremplis du formulaire : la journée de travail de l'artisan. */
