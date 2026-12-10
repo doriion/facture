@@ -197,7 +197,7 @@ export async function repondreLotPlanningAction(lotId: string, reponse: "accepte
   return repondreDemandesPlanningAction(ids, reponse);
 }
 
-type DemandeTraitee = Pick<DemandeEnAttente, "lot_id" | "date_jour" | "heure_debut" | "heure_fin" | "demandeur_nom" | "demandeur_contact" | "chantier">;
+type DemandeTraitee = Pick<DemandeEnAttente, "lot_id" | "date_jour" | "heure_debut" | "heure_fin" | "demandeur_nom" | "demandeur_contact" | "chantier" | "adresse">;
 
 /**
  * Un e-mail par lot au demandeur qui a laissé une adresse : les jours
@@ -223,14 +223,18 @@ async function prevenirDemandeur(
       const creneaux = demiJournees(normaliserHoraires(profil?.horaires_visites));
       const libelles = lot.map((d) => libelleCreneau({ debut: d.heure_debut, fin: d.heure_fin }, creneaux));
       const memeCreneau = libelles.every((l) => l === libelles[0]);
+      const memeChantier = lot.every((d) => d.chantier === premier.chantier && d.adresse === premier.adresse);
       const email = buildReponsePlanningEmail({
         acceptee: reponse === "acceptee",
         demandeurNom: premier.demandeur_nom,
         artisanNom,
         artisanTelephone: profil?.telephone ?? null,
-        joursTexte: lot.map((d, i) => (memeCreneau ? libelleJour(d.date_jour) : `${libelleJour(d.date_jour)} (${libelles[i]})`)),
+        joursTexte: lot.map((d, i) => {
+          const lieu = memeChantier ? "" : [d.chantier, d.adresse].filter(Boolean).join(", ");
+          return `${libelleJour(d.date_jour)}${memeCreneau ? "" : ` (${libelles[i]})`}${lieu ? ` — ${lieu}` : ""}`;
+        }),
         plage: memeCreneau ? `${libelles[0]} (${heureLisible(premier.heure_debut)} – ${heureLisible(premier.heure_fin)})` : "selon le jour",
-        chantier: premier.chantier,
+        chantier: memeChantier ? premier.chantier : null,
         lienPlanning: lien,
         signature: signatureDepuisProfil(profil, artisanNom),
       });

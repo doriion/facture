@@ -9,6 +9,7 @@ import { heureLisible } from "@/lib/visite-entretien";
 import { normaliserHoraires } from "@/lib/horaires-visites";
 import { nomExpediteur, occupationsAgenda, type Profil } from "@/lib/visites/proposer";
 import {
+  chantierDuJour,
   HORIZON_PLANNING_JOURS,
   MAX_DEMANDES_EN_ATTENTE,
   couleurProposee,
@@ -145,8 +146,6 @@ export async function demanderJours(token: string, demande: DemandePlanning): Pr
   // Jamais sans couleur : celle choisie, sinon celle proposée (libre),
   // renvoyée au visiteur qui la garde pour ses demandes suivantes.
   const couleur = demande.couleur?.trim() ? couleurProposee([], demande.couleur) : pub.couleurProposee;
-  const chantier = demande.chantier?.trim() || null;
-  const adresse = demande.adresse?.trim() || null;
   const { error } = await service.from("demandes_planning").insert(
     jours.map((date_jour) => ({
       user_id: profil.user_id,
@@ -158,8 +157,7 @@ export async function demanderJours(token: string, demande: DemandePlanning): Pr
       demandeur_contact: contact,
       message,
       couleur,
-      chantier,
-      adresse,
+      ...chantierDuJour(demande, date_jour),
     })),
   );
   if (error) {
@@ -174,7 +172,16 @@ export async function demanderJours(token: string, demande: DemandePlanning): Pr
   // sinon le créneau commun une seule fois.
   const creneauxJours = jours.map((j) => libelleCreneau(horairesDuJour(demande, j), pub.creneaux));
   const memeCreneau = creneauxJours.every((c) => c === creneauxJours[0]);
-  const joursTexte = jours.map((j, i) => (memeCreneau ? libelleJour(j) : `${libelleJour(j)} (${creneauxJours[i]})`));
+  // Même chose pour le chantier : commun (en tête) ou propre à chaque jour.
+  const chantiersJours = jours.map((j) => chantierDuJour(demande, j));
+  const memeChantier = chantiersJours.every((c) => c.chantier === chantiersJours[0]!.chantier && c.adresse === chantiersJours[0]!.adresse);
+  const chantier = memeChantier ? chantiersJours[0]!.chantier : null;
+  const adresse = memeChantier ? chantiersJours[0]!.adresse : null;
+  const joursTexte = jours.map((j, i) => {
+    const creneau = memeCreneau ? "" : ` (${creneauxJours[i]})`;
+    const lieu = memeChantier ? "" : [chantiersJours[i]!.chantier, chantiersJours[i]!.adresse].filter(Boolean).join(", ");
+    return `${libelleJour(j)}${creneau}${lieu ? ` — ${lieu}` : ""}`;
+  });
   const plage = memeCreneau ? `${creneauxJours[0]} (${heureLisible(demande.debut)} – ${heureLisible(demande.fin)})` : "selon le jour";
   const titre = `${demande.nom.trim()} demande ${jours.length > 1 ? `${jours.length} jours` : "un jour"}`;
   const corps = `${[chantier, joursTexte.join(", ")].filter(Boolean).join(" — ")}, ${plage}.`;

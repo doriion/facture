@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarCheck, Check, Loader2, Pencil, Send } from "lucide-react";
+import { CalendarCheck, Check, Loader2, Pencil, Plus, Send, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { depuisYmd, libelleJour, libelleMois } from "@/lib/agenda-vues";
@@ -107,8 +107,21 @@ export function DemandePlanningForm({
   const [identiteConnue, setIdentiteConnue] = useState(false);
   const [identiteChargee, setIdentiteChargee] = useState(false);
   const [modifierIdentite, setModifierIdentite] = useState(false);
-  const [chantier, setChantier] = useState("");
-  const [adresse, setAdresse] = useState("");
+  /**
+   * Les chantiers de la demande : un seul par défaut, qui vaut pour tous
+   * les jours ; on peut en ajouter un pour certains jours (chaque jour
+   * choisi appartient à un chantier, le premier sauf indication).
+   */
+  const [chantiers, setChantiers] = useState<Array<{ id: number; travaux: string; adresse: string }>>([{ id: 1, travaux: "", adresse: "" }]);
+  const [affectation, setAffectation] = useState<Record<string, number>>({});
+  const chantierDe = (date: string) => (chantiers.some((c) => c.id === affectation[date]) ? affectation[date]! : chantiers[0]!.id);
+  const modifierChantier = (id: number, champ: "travaux" | "adresse", valeur: string) =>
+    setChantiers((cs) => cs.map((c) => (c.id === id ? { ...c, [champ]: valeur } : c)));
+  const ajouterChantier = () => setChantiers((cs) => [...cs, { id: Math.max(...cs.map((c) => c.id)) + 1, travaux: "", adresse: "" }]);
+  const retirerChantier = (id: number) => {
+    setChantiers((cs) => cs.filter((c) => c.id !== id));
+    setAffectation((a) => Object.fromEntries(Object.entries(a).filter(([, cid]) => cid !== id)));
+  };
   const [message, setMessage] = useState("");
   const [envoi, setEnvoi] = useState(false);
   const [envoyes, setEnvoyes] = useState<string[] | null>(null);
@@ -221,6 +234,16 @@ export function DemandePlanningForm({
     }
     // Les jours pris le matin ou l'après-midi portent leurs horaires ; les autres, la journée.
     const horaires = Object.fromEntries(choisis.filter((j) => creneauDe(j) !== "journee").map((j) => [j, horairesDe(j)]));
+    // Le premier chantier vaut pour tous les jours ; les jours d'un autre chantier portent le leur.
+    const principal = chantiers[0]!;
+    const chantiersParJour = Object.fromEntries(
+      choisis
+        .filter((j) => chantierDe(j) !== principal.id)
+        .map((j) => {
+          const c = chantiers.find((x) => x.id === chantierDe(j))!;
+          return [j, { chantier: c.travaux, adresse: c.adresse }];
+        }),
+    );
     setEnvoi(true);
     try {
       const res = await fetch(`/api/public/planning/${encodeURIComponent(token)}/demander`, {
@@ -234,8 +257,9 @@ export function DemandePlanningForm({
           nom: identite.nom,
           contact: identite.contact,
           couleur: identite.couleur,
-          chantier,
-          adresse,
+          chantier: principal.travaux,
+          adresse: principal.adresse,
+          chantiers: chantiersParJour,
           message,
         }),
       });
@@ -258,8 +282,8 @@ export function DemandePlanningForm({
       setEnvoyes(choisis.map((j) => `${libelleJour(j)} (${CRENEAUX.find((c) => c.cle === creneauDe(j))!.libelle.toLowerCase()})`));
       setChoisis([]);
       setDemis({});
-      setChantier("");
-      setAdresse("");
+      setChantiers([{ id: 1, travaux: "", adresse: "" }]);
+      setAffectation({});
       setMessage("");
       router.refresh();
       void chargerStatuts();
@@ -553,18 +577,90 @@ export function DemandePlanningForm({
               )}
             </section>
 
-            <section className="space-y-2">
-              {etape(4, "Le chantier (facultatif)")}
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <Label htmlFor="planning-chantier">Quels travaux ?</Label>
-                  <Input id="planning-chantier" value={chantier} onChange={(e) => setChantier(e.target.value)} maxLength={200} className="h-11 text-base" placeholder="Ex : pose d'un bi-split" />
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="planning-adresse">Adresse du chantier</Label>
-                  <Input id="planning-adresse" value={adresse} onChange={(e) => setAdresse(e.target.value)} maxLength={200} className="h-11 text-base" autoComplete="street-address" placeholder="Ex : 12 rue des Alpes, Meylan" />
-                </div>
-              </div>
+            <section className="space-y-3">
+              {etape(4, chantiers.length > 1 ? "Les chantiers (facultatif)" : "Le chantier (facultatif)")}
+              {chantiers.map((c, idx) => {
+                const plusieurs = chantiers.length > 1;
+                const joursDuChantier = choisis.filter((j) => chantierDe(j) === c.id);
+                return (
+                  <div key={c.id} className={plusieurs ? "space-y-3 rounded-lg border p-3" : "space-y-3"}>
+                    {plusieurs && (
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm font-semibold">Chantier {idx + 1}</p>
+                        {idx > 0 && (
+                          <Button type="button" variant="ghost" size="sm" onClick={() => retirerChantier(c.id)}>
+                            <X className="size-4" />
+                            Retirer
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="space-y-1">
+                        <Label htmlFor={`planning-chantier-${c.id}`}>Quels travaux ?</Label>
+                        <Input
+                          id={`planning-chantier-${c.id}`}
+                          value={c.travaux}
+                          onChange={(e) => modifierChantier(c.id, "travaux", e.target.value)}
+                          maxLength={200}
+                          className="h-11 text-base"
+                          placeholder="Ex : pose d'un bi-split"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor={`planning-adresse-${c.id}`}>Adresse du chantier</Label>
+                        <Input
+                          id={`planning-adresse-${c.id}`}
+                          value={c.adresse}
+                          onChange={(e) => modifierChantier(c.id, "adresse", e.target.value)}
+                          maxLength={200}
+                          className="h-11 text-base"
+                          autoComplete="street-address"
+                          placeholder="Ex : 12 rue des Alpes, Meylan"
+                        />
+                      </div>
+                    </div>
+                    {plusieurs && (
+                      <div className="space-y-1.5">
+                        <p className="text-sm font-medium">Quels jours ?</p>
+                        <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Jours du chantier ${idx + 1}`}>
+                          <button
+                            type="button"
+                            onClick={() => setAffectation((a) => ({ ...a, ...Object.fromEntries(choisis.map((j) => [j, c.id])) }))}
+                            className="min-h-9 rounded-full border px-3 text-xs font-medium hover:bg-primary/5"
+                          >
+                            Tous les jours
+                          </button>
+                          {choisis.map((j) => {
+                            const ici = joursDuChantier.includes(j);
+                            return (
+                              <button
+                                key={j}
+                                type="button"
+                                aria-pressed={ici}
+                                onClick={() => setAffectation((a) => ({ ...a, [j]: c.id }))}
+                                className={`flex min-h-9 items-center gap-1 rounded-full border px-3 text-xs font-medium transition-colors ${
+                                  ici ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:bg-primary/5"
+                                }`}
+                              >
+                                {ici && <Check className="size-3" />}
+                                {libelleJour(j)}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {joursDuChantier.length === 0 && <p className="text-xs text-muted-foreground">Touchez les jours de ce chantier.</p>}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              {choisis.length > 1 && (
+                <Button type="button" variant="outline" size="sm" onClick={ajouterChantier}>
+                  <Plus className="size-4" />
+                  Un autre chantier pour certains jours
+                </Button>
+              )}
               <div className="space-y-1">
                 <Label htmlFor="planning-message">Une précision ?</Label>
                 <Textarea id="planning-message" rows={2} value={message} onChange={(e) => setMessage(e.target.value)} maxLength={500} placeholder="Ex : code du portail 1234, appeler avant d'arriver." />

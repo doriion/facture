@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { COULEURS_DEMANDE, couleurProposee, creneauDesHoraires, demandePlanningSchema, demiJournees, estEmail, horairesDuJour, libelleCreneau, journeeParDefaut, joursPlanning, plagesOccupees } from "./planning-partage";
+import { chantierDuJour, COULEURS_DEMANDE, couleurProposee, creneauDesHoraires, demandePlanningSchema, demiJournees, estEmail, horairesDuJour, libelleCreneau, journeeParDefaut, joursPlanning, plagesOccupees } from "./planning-partage";
 
 const occ = (date: string, debut: string | null, fin: string | null, date_end = date) => ({
   date_start: date,
@@ -118,6 +118,25 @@ describe("demandePlanningSchema", () => {
       expect(horairesDuJour(parsed.data, "2026-12-24")).toEqual({ debut: "08:30", fin: "12:00" });
     }
     expect(demandePlanningSchema.safeParse({ ...avec, horaires: { "2026-12-24": { debut: "14:00", fin: "12:00" } } }).success).toBe(false);
+  });
+});
+
+describe("chantierDuJour", () => {
+  it("un chantier propre à un jour, les autres jours gardent celui de la demande", () => {
+    const parsed = demandePlanningSchema.safeParse({
+      jours: ["2026-12-23", "2026-12-24"],
+      debut: "08:00",
+      fin: "18:00",
+      nom: "Brice",
+      chantier: "Pose bi-split",
+      adresse: "12 rue des Alpes",
+      chantiers: { "2026-12-24": { chantier: " Dépannage ", adresse: "" } },
+    });
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) return;
+    expect(chantierDuJour(parsed.data, "2026-12-23")).toEqual({ chantier: "Pose bi-split", adresse: "12 rue des Alpes" });
+    expect(chantierDuJour(parsed.data, "2026-12-24")).toEqual({ chantier: "Dépannage", adresse: null });
+    expect(chantierDuJour({ chantier: "", adresse: "" }, "2026-12-23")).toEqual({ chantier: null, adresse: null });
   });
 });
 

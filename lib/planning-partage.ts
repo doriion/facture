@@ -222,6 +222,16 @@ export const demandePlanningSchema = z
       .or(z.literal("")),
     chantier: z.string().trim().max(200, "Décrivez le chantier en 200 caractères au plus.").optional().or(z.literal("")),
     adresse: z.string().trim().max(200, "Adresse trop longue.").optional().or(z.literal("")),
+    /** Chantier propre à certains jours (travaux, adresse), par date ; les autres jours gardent chantier/adresse. */
+    chantiers: z
+      .record(
+        z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        z.object({
+          chantier: z.string().trim().max(200, "Décrivez le chantier en 200 caractères au plus.").optional().or(z.literal("")),
+          adresse: z.string().trim().max(200, "Adresse trop longue.").optional().or(z.literal("")),
+        }),
+      )
+      .optional(),
   })
   .refine((d) => d.debut < d.fin && Object.values(d.horaires ?? {}).every((h) => h.debut < h.fin), {
     message: "L'heure de fin doit suivre l'heure de début.",
@@ -229,6 +239,14 @@ export const demandePlanningSchema = z
 export type DemandePlanning = z.infer<typeof demandePlanningSchema>;
 
 export type Creneau = "journee" | "matin" | "apres_midi";
+
+/** Chantier (travaux, adresse) d'un jour demandé : le sien, sinon celui de la demande ; null quand rien n'est dit. */
+export function chantierDuJour(demande: Pick<DemandePlanning, "chantier" | "adresse" | "chantiers">, date: string): { chantier: string | null; adresse: string | null } {
+  const propre = demande.chantiers?.[date];
+  const chantier = (propre ? propre.chantier : demande.chantier)?.trim() || null;
+  const adresse = (propre ? propre.adresse : demande.adresse)?.trim() || null;
+  return { chantier, adresse };
+}
 
 /** Horaires (HH:MM) d'un jour demandé : les siens, sinon ceux de la demande. */
 export function horairesDuJour(demande: Pick<DemandePlanning, "debut" | "fin" | "horaires">, date: string): { debut: string; fin: string } {
