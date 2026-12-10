@@ -785,6 +785,8 @@ export function buildDemandePlanningEmail(args: {
   nom: string;
   contact: string | null;
   message: string | null;
+  chantier?: string | null;
+  adresse?: string | null;
   joursTexte: string[];
   plage: string;
 }): { subject: string; html: string; text: string } {
@@ -793,6 +795,8 @@ export function buildDemandePlanningEmail(args: {
     [args.joursTexte.length > 1 ? "Jours" : "Jour", args.joursTexte.join(", ")],
     ["Horaires", args.plage],
   ];
+  if (args.chantier) resume.push(["Chantier", args.chantier]);
+  if (args.adresse) resume.push(["Adresse", args.adresse]);
   if (args.contact) resume.push(["Contact", args.contact]);
   if (args.message) resume.push(["Précision", args.message]);
   return emailDepuisContenu(args.titre, {
@@ -803,6 +807,50 @@ export function buildDemandePlanningEmail(args: {
     resume,
     conclusion: "Acceptez ou refusez la demande depuis l'agenda : acceptée, elle devient un rendez-vous ; refusée, le jour redevient libre sur le lien.",
     signature: { nom: NOM_APPLICATION },
+  });
+}
+
+/**
+ * Réponse de l'artisan à une demande de jours faite par le lien de
+ * planning, envoyée à la personne qui a laissé une adresse e-mail :
+ * acceptée (jours, horaires, qui contacter) ou refusée (choisir
+ * d'autres jours sur le lien).
+ */
+export function buildReponsePlanningEmail(args: {
+  acceptee: boolean;
+  demandeurNom: string;
+  artisanNom: string;
+  artisanTelephone?: string | null;
+  joursTexte: string[];
+  plage: string;
+  chantier?: string | null;
+  lienPlanning: string;
+  signature: SignatureEmail;
+}): { subject: string; html: string; text: string } {
+  const jours = args.joursTexte.join(", ");
+  const pluriel = args.joursTexte.length > 1;
+  const subject = args.acceptee
+    ? `${args.artisanNom} : ${pluriel ? "jours confirmés" : "jour confirmé"} — ${jours}`
+    : `${args.artisanNom} : ${pluriel ? "jours non disponibles" : "jour non disponible"} — ${jours}`;
+  const resume: Array<[string, string]> = [
+    [pluriel ? "Jours" : "Jour", jours],
+    ["Horaires", args.plage],
+  ];
+  if (args.chantier) resume.push(["Chantier", args.chantier]);
+  if (args.acceptee && args.artisanTelephone) resume.push(["Téléphone", formatTelephone(args.artisanTelephone)]);
+  return emailDepuisContenu(subject, {
+    titre: args.acceptee ? "C'est noté" : "Désolé, ce n'est pas possible",
+    apercu: args.acceptee ? `${jours} : confirmé.` : `${jours} : à choisir à nouveau.`,
+    salutation: `Bonjour ${args.demandeurNom},`,
+    paragraphes: args.acceptee
+      ? [`${args.artisanNom} a accepté votre demande : ${pluriel ? "les jours ci-dessous sont réservés" : "le jour ci-dessous est réservé"}.`]
+      : [
+          `${args.artisanNom} ne peut pas retenir ${pluriel ? "ces jours" : "ce jour"}. Rien n'est réservé.`,
+          `Vous pouvez choisir d'autres jours libres sur le planning : ${args.lienPlanning}`,
+        ],
+    resume,
+    conclusion: args.acceptee ? "En cas d'empêchement, prévenez dès que possible." : undefined,
+    signature: args.signature,
   });
 }
 

@@ -1,13 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarCheck, Loader2, Send } from "lucide-react";
+import { CalendarCheck, Check, Clock, Loader2, Pencil, Send } from "lucide-react";
 import { toast } from "sonner";
 
 import { depuisYmd, libelleJour, libelleMois } from "@/lib/agenda-vues";
 import { LABELS_JOURS } from "@/lib/horaires-visites";
-import { MAX_JOURS_PAR_DEMANDE, type JourPlanning } from "@/lib/planning-partage";
+import { COULEURS_DEMANDE, MAX_JOURS_PAR_DEMANDE, type DemiJournees, type JourPlanning } from "@/lib/planning-partage";
 import { heureLisible } from "@/lib/visite-entretien";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,33 +17,91 @@ import { Textarea } from "@/components/ui/textarea";
 const plageCourte = (p: { debut: string; fin: string }) =>
   `${heureLisible(p.debut)}–${heureLisible(p.fin)}`.replace(/ /g, "");
 
+/** Ce que le visiteur a déjà rempli, gardé sur son téléphone : il ne le retape pas. */
+const CLE_IDENTITE = "facture-ae:planning-identite";
+/** Les demandes qu'il a envoyées (identifiants de lot), pour lui montrer où elles en sont. */
+const CLE_LOTS = "facture-ae:planning-lots";
+
+type Identite = { nom: string; contact: string; couleur: string };
+type StatutDemande = { lot_id: string; date_jour: string; heure_debut: string; heure_fin: string; statut: string };
+
+function lire<T>(cle: string, defaut: T): T {
+  try {
+    const brut = localStorage.getItem(cle);
+    return brut ? { ...defaut, ...(JSON.parse(brut) as T) } : defaut;
+  } catch {
+    return defaut;
+  }
+}
+function ecrire(cle: string, valeur: unknown) {
+  try {
+    localStorage.setItem(cle, JSON.stringify(valeur));
+  } catch {
+    // stockage indisponible : on ne mémorise rien
+  }
+}
+
+const LIBELLE_STATUT: Record<string, { texte: string; classe: string }> = {
+  en_attente: { texte: "En attente de réponse", classe: "text-amber-700 dark:text-amber-400" },
+  acceptee: { texte: "Confirmé", classe: "text-emerald-700 dark:text-emerald-400" },
+  refusee: { texte: "Pas possible, choisissez un autre jour", classe: "text-muted-foreground" },
+};
+
 /**
- * Page publique : calendrier des jours travaillés (libre, occupé, déjà
- * demandé, férié) et formulaire de demande. Les jours libres se
- * cochent ; les horaires et le nom valent pour tous les jours cochés.
+ * Page publique, pensée pour quelqu'un qui n'a pas l'habitude : trois
+ * étapes numérotées (les jours, les horaires, qui vous êtes), une
+ * couleur à soi, et un seul gros bouton. Le nom, le contact et la
+ * couleur sont gardés sur le téléphone ; les demandes envoyées
+ * s'affichent avec leur réponse.
  */
 export function DemandePlanningForm({
   token,
   jours,
   joursTravailles,
-  journee,
+  creneaux,
   prestataireNom,
 }: {
   token: string;
   jours: JourPlanning[];
   joursTravailles: number[];
-  journee: { debut: string; fin: string };
+  creneaux: DemiJournees;
   prestataireNom: string;
 }) {
   const router = useRouter();
   const [choisis, setChoisis] = useState<string[]>([]);
-  const [debut, setDebut] = useState(journee.debut);
-  const [fin, setFin] = useState(journee.fin);
-  const [nom, setNom] = useState("");
-  const [contact, setContact] = useState("");
+  const [creneau, setCreneau] = useState<"journee" | "matin" | "apres_midi" | "autre">("journee");
+  const [debut, setDebut] = useState(creneaux.journee.debut);
+  const [fin, setFin] = useState(creneaux.journee.fin);
+  const [identite, setIdentite] = useState<Identite>({ nom: "", contact: "", couleur: COULEURS_DEMANDE[0]!.hex });
+  const [identiteConnue, setIdentiteConnue] = useState(false);
+  const [modifierIdentite, setModifierIdentite] = useState(false);
+  const [chantier, setChantier] = useState("");
+  const [adresse, setAdresse] = useState("");
   const [message, setMessage] = useState("");
   const [envoi, setEnvoi] = useState(false);
   const [envoyes, setEnvoyes] = useState<string[] | null>(null);
+  const [mesDemandes, setMesDemandes] = useState<StatutDemande[]>([]);
+
+  const chargerStatuts = useCallback(async () => {
+    const lots = lire<string[]>(CLE_LOTS, []);
+    if (lots.length === 0) return;
+    try {
+      const res = await fetch(`/api/public/planning/${encodeURIComponent(token)}/demandes?lots=${lots.join(",")}`, { cache: "no-store" });
+      const corps = (await res.json()) as { ok: boolean; demandes?: StatutDemande[] };
+      if (res.ok && corps.ok) setMesDemandes(corps.demandes ?? []);
+    } catch {
+      // hors ligne : on garde ce qu'on a
+    }
+  }, [token]);
+
+  useEffect(() => {
+    const id = lire<Identite>(CLE_IDENTITE, { nom: "", contact: "", couleur: COULEURS_DEMANDE[0]!.hex });
+    if (id.nom.trim()) {
+      setIdentite(id);
+      setIdentiteConnue(true);
+    }
+    void chargerStatuts();
+  }, [chargerStatuts]);
 
   const mois = useMemo(() => {
     const groupes: Array<{ cle: string; jours: JourPlanning[] }> = [];
@@ -55,6 +113,7 @@ export function DemandePlanningForm({
     }
     return groupes;
   }, [jours]);
+  const mesJours = useMemo(() => new Map(mesDemandes.map((d) => [d.date_jour, d.statut])), [mesDemandes]);
 
   const colonne = (date: string) => {
     const d = depuisYmd(date).getDay();
@@ -73,9 +132,23 @@ export function DemandePlanningForm({
     });
   }
 
+  function choisirCreneau(c: typeof creneau) {
+    setCreneau(c);
+    const t = c === "matin" ? creneaux.matin : c === "apres_midi" ? creneaux.apres_midi : c === "journee" ? creneaux.journee : null;
+    if (t) {
+      setDebut(t.debut);
+      setFin(t.fin);
+    }
+  }
+
   async function envoyer(e: React.FormEvent) {
     e.preventDefault();
     if (envoi || choisis.length === 0) return;
+    if (!identite.nom.trim()) {
+      toast.error("Indiquez votre nom ou votre société.");
+      setModifierIdentite(true);
+      return;
+    }
     if (debut >= fin) {
       toast.error("L'heure de fin doit suivre l'heure de début.");
       return;
@@ -85,9 +158,9 @@ export function DemandePlanningForm({
       const res = await fetch(`/api/public/planning/${encodeURIComponent(token)}/demander`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ jours: choisis, debut, fin, nom, contact, message }),
+        body: JSON.stringify({ jours: choisis, debut, fin, nom: identite.nom, contact: identite.contact, couleur: identite.couleur, chantier, adresse, message }),
       });
-      const corps = (await res.json()) as { ok: boolean; error?: string };
+      const corps = (await res.json()) as { ok: boolean; error?: string; lot_id?: string };
       if (!res.ok || !corps.ok) {
         toast.error(corps.error ?? "La demande n'a pas pu être enregistrée.");
         if (res.status === 409) {
@@ -96,10 +169,17 @@ export function DemandePlanningForm({
         }
         return;
       }
+      ecrire(CLE_IDENTITE, identite);
+      setIdentiteConnue(true);
+      setModifierIdentite(false);
+      if (corps.lot_id) ecrire(CLE_LOTS, [...lire<string[]>(CLE_LOTS, []), corps.lot_id].slice(-30));
       setEnvoyes(choisis);
       setChoisis([]);
+      setChantier("");
+      setAdresse("");
       setMessage("");
       router.refresh();
+      void chargerStatuts();
     } catch {
       toast.error("Erreur réseau — vérifiez votre connexion et réessayez.");
     } finally {
@@ -107,136 +187,299 @@ export function DemandePlanningForm({
     }
   }
 
-  return (
-    <div className="space-y-5">
-      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        <li className="flex items-center gap-1.5">
-          <span className="size-3.5 rounded border-2 border-primary bg-background" />
-          Libre, à choisir
-        </li>
-        <li className="flex items-center gap-1.5">
-          <span className="size-3.5 rounded border bg-muted" />
-          Occupé
-        </li>
-        <li className="flex items-center gap-1.5">
-          <span className="size-3.5 rounded border border-amber-400 bg-amber-100 dark:border-amber-700 dark:bg-amber-950" />
-          Déjà demandé
-        </li>
-      </ul>
+  const couleur = identite.couleur;
+  const etape = (n: number, titre: string) => (
+    <h2 className="flex items-center gap-2 text-base font-semibold">
+      <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">{n}</span>
+      {titre}
+    </h2>
+  );
 
+  return (
+    <div className="space-y-6">
       {envoyes && (
-        <div className="flex items-start gap-2 rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm" role="status">
-          <CalendarCheck className="mt-0.5 size-4 shrink-0 text-primary" />
-          <p>
-            <span className="font-medium">Demande envoyée.</span> {envoyes.map((j) => libelleJour(j)).join(", ")} :{" "}
-            {prestataireNom} vous confirme {envoyes.length > 1 ? "ces jours" : "ce jour"} dès que possible.
-          </p>
+        <div className="flex items-start gap-3 rounded-xl border-2 border-emerald-500 bg-emerald-50 p-4 text-sm dark:bg-emerald-950/40" role="status">
+          <CalendarCheck className="mt-0.5 size-5 shrink-0 text-emerald-600" />
+          <div>
+            <p className="text-base font-semibold">Demande envoyée</p>
+            <p>
+              {envoyes.map((j) => libelleJour(j)).join(", ")}, {heureLisible(debut)} – {heureLisible(fin)}.
+              <br />
+              {prestataireNom} vous répond dès que possible
+              {identite.contact.includes("@") ? " : vous recevrez un e-mail." : "."} Vous pouvez revenir sur cette page pour voir la réponse.
+            </p>
+          </div>
         </div>
       )}
 
-      {mois.map((m) => (
-        <section key={m.cle} className="space-y-1.5">
-          <h2 className="text-sm font-semibold">{libelleMois(`${m.cle}-01`)}</h2>
-          <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${joursTravailles.length}, minmax(0, 1fr))` }}>
-            {joursTravailles.map((j) => (
-              <div key={j} className="px-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                {LABELS_JOURS[j]!.slice(0, 3)}
-              </div>
-            ))}
-            {m.jours.map((j) => {
-              const numero = Number(j.date.slice(8, 10));
-              const style = { gridColumnStart: colonne(j.date) };
-              const base = "flex min-h-16 min-w-0 flex-col gap-0.5 rounded-md border p-1.5 text-left";
-              if (j.etat === "libre") {
-                const coche = choisis.includes(j.date);
+      {mesDemandes.length > 0 && (
+        <section className="space-y-2 rounded-xl border bg-muted/40 p-4">
+          <h2 className="text-sm font-semibold">Vos demandes</h2>
+          <ul className="space-y-1 text-sm">
+            {mesDemandes.map((d) => {
+              const s = LIBELLE_STATUT[d.statut] ?? LIBELLE_STATUT.en_attente!;
+              return (
+                <li key={`${d.lot_id}-${d.date_jour}`} className="flex flex-wrap items-center justify-between gap-x-3">
+                  <span>
+                    <span className="font-medium">{libelleJour(d.date_jour)}</span>{" "}
+                    <span className="text-muted-foreground">
+                      {heureLisible(d.heure_debut)} – {heureLisible(d.heure_fin)}
+                    </span>
+                  </span>
+                  <span className={`text-xs font-medium ${s.classe}`}>{s.texte}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      <section className="space-y-3">
+        {etape(1, "Touchez les jours qui vous arrangent")}
+        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          <li className="flex items-center gap-1.5">
+            <span className="size-3.5 rounded border-2 border-primary bg-background" />
+            Libre
+          </li>
+          <li className="flex items-center gap-1.5">
+            <span className="size-3.5 rounded" style={{ backgroundColor: couleur }} />
+            Choisi
+          </li>
+          <li className="flex items-center gap-1.5">
+            <span className="size-3.5 rounded border bg-muted" />
+            Occupé
+          </li>
+          <li className="flex items-center gap-1.5">
+            <span className="size-3.5 rounded border border-amber-400 bg-amber-100 dark:border-amber-700 dark:bg-amber-950" />
+            Déjà demandé
+          </li>
+        </ul>
+
+        {mois.map((m) => (
+          <div key={m.cle} className="space-y-1.5">
+            <h3 className="text-sm font-semibold capitalize">{libelleMois(`${m.cle}-01`)}</h3>
+            <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${joursTravailles.length}, minmax(0, 1fr))` }}>
+              {joursTravailles.map((j) => (
+                <div key={j} className="px-1 text-[0.6875rem] font-medium uppercase tracking-wide text-muted-foreground">
+                  {LABELS_JOURS[j]!.slice(0, 3)}
+                </div>
+              ))}
+              {m.jours.map((j) => {
+                const numero = Number(j.date.slice(8, 10));
+                const style: React.CSSProperties = { gridColumnStart: colonne(j.date) };
+                const base = "flex min-h-16 min-w-0 flex-col gap-0.5 rounded-md border p-1.5 text-left";
+                const mien = mesJours.get(j.date);
+                if (j.etat === "libre") {
+                  const coche = choisis.includes(j.date);
+                  return (
+                    <button
+                      key={j.date}
+                      type="button"
+                      style={coche ? { ...style, backgroundColor: couleur, borderColor: couleur, color: "#fff" } : style}
+                      onClick={() => basculer(j.date)}
+                      aria-pressed={coche}
+                      aria-label={`${libelleJour(j.date)}, libre`}
+                      className={`${base} cursor-pointer border-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                        coche ? "" : "border-primary/60 bg-background hover:bg-primary/5"
+                      }`}
+                    >
+                      <span className="text-base font-bold leading-none">{numero}</span>
+                      <span className={`flex items-center gap-1 text-xs font-medium ${coche ? "" : "text-primary"}`}>
+                        {coche && <Check className="size-3" />}
+                        {coche ? "Choisi" : "Libre"}
+                      </span>
+                    </button>
+                  );
+                }
+                const demande = j.etat === "demande";
                 return (
-                  <button
+                  <div
                     key={j.date}
-                    type="button"
-                    style={style}
-                    onClick={() => basculer(j.date)}
-                    aria-pressed={coche}
-                    aria-label={`${libelleJour(j.date)}, libre`}
-                    className={`${base} cursor-pointer border-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                      coche ? "border-primary bg-primary text-primary-foreground" : "border-primary/60 bg-background hover:bg-primary/5"
+                    style={mien ? { ...style, borderColor: couleur } : style}
+                    className={`${base} ${
+                      demande
+                        ? "border-amber-400 bg-amber-100 text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
+                        : "bg-muted text-muted-foreground"
                     }`}
                   >
                     <span className="text-base font-bold leading-none">{numero}</span>
-                    <span className={`text-xs font-medium ${coche ? "" : "text-primary"}`}>{coche ? "Choisi" : "Libre"}</span>
-                  </button>
+                    <span className="break-words text-[0.6875rem] leading-tight">
+                      {mien
+                        ? mien === "acceptee"
+                          ? "Votre jour"
+                          : "Votre demande"
+                        : demande
+                          ? "Déjà demandé"
+                          : j.etat === "ferie"
+                            ? "Férié"
+                            : j.plages.length > 0
+                              ? j.plages.map(plageCourte).join(" · ")
+                              : "Occupé"}
+                    </span>
+                  </div>
                 );
-              }
-              const demande = j.etat === "demande";
-              return (
-                <div
-                  key={j.date}
-                  style={style}
-                  className={`${base} ${
-                    demande
-                      ? "border-amber-400 bg-amber-100 text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
-                      : "bg-muted text-muted-foreground"
-                  }`}
-                >
-                  <span className="text-base font-bold leading-none">{numero}</span>
-                  <span className="break-words text-[11px] leading-tight">
-                    {demande
-                      ? "Déjà demandé"
-                      : j.etat === "ferie"
-                        ? "Férié"
-                        : j.plages.length > 0
-                          ? j.plages.map(plageCourte).join(" · ")
-                          : "Occupé"}
-                  </span>
-                </div>
-              );
-            })}
+              })}
+            </div>
           </div>
-        </section>
-      ))}
+        ))}
+      </section>
 
-      <form onSubmit={envoyer} className="sticky bottom-0 -mx-5 space-y-3 border-t bg-background px-5 py-4 sm:-mx-6 sm:px-6">
-        <p className="text-sm font-semibold">
-          {choisis.length === 0
-            ? "Aucun jour choisi : touchez un jour libre."
-            : `${choisis.length > 1 ? `${choisis.length} jours choisis` : "1 jour choisi"} : ${choisis.map((j) => libelleJour(j)).join(", ")}`}
-        </p>
-        {choisis.length > 0 && (
+      {/* Barre basse d'une ligne : le calendrier reste touchable, le
+          formulaire vient après (un grand formulaire collé en bas cachait
+          les jours sur un téléphone). */}
+      {choisis.length > 0 && (
+        <div className="sticky bottom-0 z-10 -mx-5 flex items-center gap-3 border-t bg-background px-5 py-3 sm:-mx-6 sm:px-6">
+          <p className="min-w-0 flex-1 truncate text-sm font-semibold">
+            {choisis.length > 1 ? `${choisis.length} jours choisis` : "1 jour choisi"} : {choisis.map((j) => libelleJour(j)).join(", ")}
+          </p>
+          <Button type="button" size="lg" onClick={() => document.getElementById("planning-formulaire")?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+            Continuer
+          </Button>
+        </div>
+      )}
+
+      <form id="planning-formulaire" onSubmit={envoyer} className="space-y-4 scroll-mt-4">
+        {choisis.length === 0 ? (
+          <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">Touchez d&apos;abord un jour libre dans le calendrier.</p>
+        ) : (
           <>
-            <div className="flex flex-wrap gap-3">
-              <div className="space-y-1">
-                <Label htmlFor="planning-debut">Début</Label>
-                <Input id="planning-debut" type="time" className="w-28" value={debut} onChange={(e) => setDebut(e.target.value)} required />
+            <p className="text-sm font-semibold">
+              {choisis.length > 1 ? `${choisis.length} jours choisis` : "1 jour choisi"} : {choisis.map((j) => libelleJour(j)).join(", ")}
+            </p>
+            <section className="space-y-2">
+              {etape(2, "À quelle heure ?")}
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    ["journee", "Toute la journée", creneaux.journee],
+                    ["matin", "Le matin", creneaux.matin],
+                    ["apres_midi", "L'après-midi", creneaux.apres_midi],
+                    ["autre", "Autres horaires", null],
+                  ] as const
+                ).map(([cle, libelle, t]) =>
+                  cle !== "autre" && !t ? null : (
+                    <Button
+                      key={cle}
+                      type="button"
+                      size="lg"
+                      variant={creneau === cle ? "default" : "outline"}
+                      onClick={() => choisirCreneau(cle)}
+                      aria-pressed={creneau === cle}
+                    >
+                      {cle === "autre" ? <Pencil className="size-4" /> : <Clock className="size-4" />}
+                      {libelle}
+                      {t && <span className="text-xs opacity-80">{plageCourte(t)}</span>}
+                    </Button>
+                  ),
+                )}
+              </div>
+              {creneau === "autre" && (
+                <div className="flex flex-wrap gap-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="planning-debut">Début</Label>
+                    <Input id="planning-debut" type="time" className="w-28" value={debut} onChange={(e) => setDebut(e.target.value)} required />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="planning-fin">Fin</Label>
+                    <Input id="planning-fin" type="time" className="w-28" value={fin} onChange={(e) => setFin(e.target.value)} required />
+                  </div>
+                </div>
+              )}
+            </section>
+
+            <section className="space-y-2">
+              {etape(3, "Qui êtes-vous ?")}
+              {identiteConnue && !modifierIdentite ? (
+                <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm">
+                  <span className="size-5 shrink-0 rounded-full ring-1 ring-black/10" style={{ backgroundColor: couleur }} aria-hidden />
+                  <span className="min-w-0 flex-1">
+                    <span className="font-medium">{identite.nom}</span>
+                    {identite.contact && <span className="text-muted-foreground"> · {identite.contact}</span>}
+                  </span>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setModifierIdentite(true)}>
+                    <Pencil className="size-4" />
+                    Modifier
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="planning-nom">Votre nom ou votre société</Label>
+                    <Input
+                      id="planning-nom"
+                      value={identite.nom}
+                      onChange={(e) => setIdentite((i) => ({ ...i, nom: e.target.value }))}
+                      maxLength={80}
+                      required
+                      autoComplete="name"
+                      className="h-11 text-base"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="planning-contact">Votre téléphone ou e-mail</Label>
+                    <Input
+                      id="planning-contact"
+                      value={identite.contact}
+                      onChange={(e) => setIdentite((i) => ({ ...i, contact: e.target.value }))}
+                      maxLength={120}
+                      autoComplete="tel"
+                      inputMode="email"
+                      className="h-11 text-base"
+                      placeholder="Pour vous répondre"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-sm font-medium">Votre couleur</span>
+                    <p className="text-xs text-muted-foreground">Vos jours apparaîtront de cette couleur dans l&apos;agenda de {prestataireNom}.</p>
+                    <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Votre couleur">
+                      {COULEURS_DEMANDE.map((c) => {
+                        const active = couleur === c.hex;
+                        return (
+                          <button
+                            key={c.hex}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            aria-label={c.label}
+                            title={c.label}
+                            onClick={() => setIdentite((i) => ({ ...i, couleur: c.hex }))}
+                            className={`flex size-11 items-center justify-center rounded-full ring-offset-2 ring-offset-background transition-transform ${active ? "scale-110 ring-2 ring-foreground" : "ring-1 ring-black/10"}`}
+                            style={{ backgroundColor: c.hex }}
+                          >
+                            {active && <Check className="size-5 text-white" strokeWidth={3} />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </section>
+
+            <section className="space-y-2">
+              {etape(4, "Le chantier (facultatif)")}
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label htmlFor="planning-chantier">Quels travaux ?</Label>
+                  <Input id="planning-chantier" value={chantier} onChange={(e) => setChantier(e.target.value)} maxLength={200} className="h-11 text-base" placeholder="Ex : pose d'un bi-split" />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="planning-adresse">Adresse du chantier</Label>
+                  <Input id="planning-adresse" value={adresse} onChange={(e) => setAdresse(e.target.value)} maxLength={200} className="h-11 text-base" autoComplete="street-address" placeholder="Ex : 12 rue des Alpes, Meylan" />
+                </div>
               </div>
               <div className="space-y-1">
-                <Label htmlFor="planning-fin">Fin</Label>
-                <Input id="planning-fin" type="time" className="w-28" value={fin} onChange={(e) => setFin(e.target.value)} required />
+                <Label htmlFor="planning-message">Une précision ?</Label>
+                <Textarea id="planning-message" rows={2} value={message} onChange={(e) => setMessage(e.target.value)} maxLength={500} placeholder="Ex : code du portail 1234, appeler avant d'arriver." />
               </div>
-              <div className="min-w-40 flex-1 space-y-1">
-                <Label htmlFor="planning-nom">Votre nom ou société</Label>
-                <Input id="planning-nom" value={nom} onChange={(e) => setNom(e.target.value)} maxLength={80} required autoComplete="name" />
-              </div>
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="planning-contact">Téléphone ou e-mail (facultatif)</Label>
-              <Input id="planning-contact" value={contact} onChange={(e) => setContact(e.target.value)} maxLength={120} />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="planning-message">Chantier, lieu ou précision (facultatif)</Label>
-              <Textarea
-                id="planning-message"
-                rows={2}
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                maxLength={500}
-                placeholder="Ex : pose d'un bi-split à Meylan."
-              />
-            </div>
+            </section>
+
             <div className="flex flex-wrap gap-2">
-              <Button type="submit" disabled={envoi}>
-                {envoi ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
-                Envoyer la demande
+              <Button type="submit" size="lg" className="flex-1 text-base" disabled={envoi}>
+                {envoi ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
+                Envoyer ma demande
               </Button>
-              <Button type="button" variant="outline" onClick={() => setChoisis([])} disabled={envoi}>
+              <Button type="button" size="lg" variant="outline" onClick={() => setChoisis([])} disabled={envoi}>
                 Annuler
               </Button>
             </div>

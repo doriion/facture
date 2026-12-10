@@ -43,17 +43,16 @@ export default async function PlanningPage(props: { params: Promise<{ token: str
       <div className="space-y-5">
         <div>
           <p className="text-sm text-muted-foreground">{planning.prestataireNom}</p>
-          <h1 className="text-xl font-bold tracking-tight">Planning</h1>
+          <h1 className="text-xl font-bold tracking-tight">Réserver des jours</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Choisissez un ou plusieurs jours libres, indiquez vos horaires, puis envoyez la demande. Elle est confirmée
-            dès que {planning.prestataireNom} l&apos;accepte.
+            Touchez les jours libres qui vous arrangent, puis envoyez. {planning.prestataireNom} vous confirme ensuite.
           </p>
         </div>
         <DemandePlanningForm
           token={token}
           jours={planning.jours}
           joursTravailles={planning.joursTravailles}
-          journee={planning.journee}
+          creneaux={planning.creneaux}
           prestataireNom={planning.prestataireNom}
         />
       </div>

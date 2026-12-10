@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { demandePlanningSchema, journeeParDefaut, joursPlanning, plagesOccupees } from "./planning-partage";
+import { COULEURS_DEMANDE, demandePlanningSchema, demiJournees, estEmail, journeeParDefaut, joursPlanning, plagesOccupees } from "./planning-partage";
 
 const occ = (date: string, debut: string | null, fin: string | null, date_end = date) => ({
   date_start: date,
@@ -77,5 +77,36 @@ describe("demandePlanningSchema", () => {
     expect(demandePlanningSchema.safeParse({ ...base, nom: " " }).success).toBe(false);
     expect(demandePlanningSchema.safeParse({ ...base, debut: "17:00", fin: "08:00" }).success).toBe(false);
     expect(demandePlanningSchema.safeParse({ ...base, jours: Array(16).fill("2026-12-23") }).success).toBe(false);
+  });
+});
+
+describe("couleur, chantier, adresse", () => {
+  const base = { jours: ["2026-12-23"], debut: "08:30", fin: "17:00", nom: "Brice" };
+  it("accepte une couleur de la palette, un chantier et une adresse", () => {
+    const r = demandePlanningSchema.safeParse({ ...base, couleur: COULEURS_DEMANDE[2]!.hex.toUpperCase(), chantier: "Pose bi-split", adresse: "12 rue des Alpes, Meylan" });
+    expect(r.success).toBe(true);
+    expect(r.success && r.data.couleur).toBe(COULEURS_DEMANDE[2]!.hex);
+  });
+  it("refuse une couleur qui n'est pas un #rrggbb, ou un chantier trop long", () => {
+    expect(demandePlanningSchema.safeParse({ ...base, couleur: "rouge" }).success).toBe(false);
+    expect(demandePlanningSchema.safeParse({ ...base, chantier: "x".repeat(201) }).success).toBe(false);
+    expect(demandePlanningSchema.safeParse({ ...base, couleur: "" }).success).toBe(true);
+  });
+  it("la palette est faite de #rrggbb distincts", () => {
+    const hex = COULEURS_DEMANDE.map((c) => c.hex);
+    expect(new Set(hex).size).toBe(hex.length);
+    for (const h of hex) expect(h).toMatch(/^#[0-9a-f]{6}$/);
+  });
+});
+
+describe("demiJournees / estEmail", () => {
+  it("reprend les horaires de l'artisan, journée du début du matin à la fin de l'après-midi", () => {
+    expect(demiJournees()).toEqual({ journee: { debut: "08:00", fin: "18:00" }, matin: { debut: "08:00", fin: "12:00" }, apres_midi: { debut: "14:00", fin: "18:00" } });
+    expect(demiJournees({ jours: [1], matin: null, apres_midi: { debut: "13:00", fin: "17:00" } }).matin).toBeNull();
+  });
+  it("reconnaît une adresse e-mail, pas un téléphone", () => {
+    expect(estEmail("brice@example.com")).toBe(true);
+    expect(estEmail(" 06 12 34 56 78 ")).toBe(false);
+    expect(estEmail(null)).toBe(false);
   });
 });
