@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { CalendarSearch, Check, Copy, Link2Off, Loader2, RefreshCw } from "lucide-react";
+import { useEffect, useState, useTransition } from "react";
+import { CalendarSearch, Check, Copy, Link2Off, Loader2, MessageCircle, MessageSquare, RefreshCw, Share2 } from "lucide-react";
+import QRCode from "qrcode";
 import { toast } from "sonner";
 
 import { activerLienPlanningAction, desactiverLienPlanningAction } from "@/lib/actions/planning-partage";
@@ -29,6 +30,35 @@ export function PlanningPartageCard({ lienInitial }: { lienInitial: string | nul
   const [lien, setLien] = useState<string | null>(lienInitial);
   const [enCours, demarrer] = useTransition();
   const [copie, setCopie] = useState(false);
+  const [qr, setQr] = useState<string | null>(null);
+  const [partageNatif, setPartageNatif] = useState(false);
+
+  // Le QR code se scanne depuis un autre téléphone ; la feuille de partage
+  // (SMS, WhatsApp, e-mail…) existe sur téléphone et quelques navigateurs.
+  useEffect(() => {
+    setPartageNatif(typeof navigator !== "undefined" && typeof navigator.share === "function");
+    if (!lien) {
+      setQr(null);
+      return;
+    }
+    QRCode.toDataURL(lien, { margin: 1, width: 320, errorCorrectionLevel: "M" })
+      .then(setQr)
+      .catch(() => setQr(null));
+  }, [lien]);
+
+  /** Petit mot envoyé avec le lien, compréhensible sans explication. */
+  const texteInvitation = lien
+    ? `Bonjour, voici mon planning : ${lien}\nTouchez les jours qui vous arrangent et envoyez votre demande, je vous confirme ensuite.`
+    : "";
+
+  const partager = async () => {
+    if (!lien) return;
+    try {
+      await navigator.share({ title: "Mon planning", text: texteInvitation });
+    } catch {
+      // Feuille fermée sans envoyer : rien à signaler.
+    }
+  };
 
   const activer = (regenerer: boolean) =>
     demarrer(async () => {
@@ -92,6 +122,36 @@ export function PlanningPartageCard({ lienInitial }: { lienInitial: string | nul
                 {copie ? <Check className="size-4 text-emerald-600" /> : <Copy className="size-4" />}
               </Button>
             </div>
+            <div className="flex flex-wrap gap-2">
+              {partageNatif ? (
+                <Button type="button" onClick={partager}>
+                  <Share2 className="size-4" />
+                  Envoyer le lien…
+                </Button>
+              ) : (
+                <Button asChild>
+                  <a href={`sms:?&body=${encodeURIComponent(texteInvitation)}`}>
+                    <MessageSquare className="size-4" />
+                    Envoyer par SMS
+                  </a>
+                </Button>
+              )}
+              <Button asChild variant="outline">
+                <a href={`https://wa.me/?text=${encodeURIComponent(texteInvitation)}`} target="_blank" rel="noopener noreferrer">
+                  <MessageCircle className="size-4" />
+                  WhatsApp
+                </a>
+              </Button>
+            </div>
+            {qr && (
+              <div className="flex items-center gap-4 rounded-lg border p-3">
+                {/* eslint-disable-next-line @next/next/no-img-element -- image générée localement (data URL) */}
+                <img src={qr} alt="QR code du lien de planning" width={112} height={112} className="size-28 shrink-0 rounded bg-white" />
+                <p className="text-sm text-muted-foreground">
+                  Sur place, montrez ce QR code : la personne le scanne avec l&apos;appareil photo de son téléphone et arrive directement sur votre planning.
+                </p>
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-2">
               <AlertDialog>
                 <AlertDialogTrigger asChild>
