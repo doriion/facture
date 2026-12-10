@@ -13,7 +13,9 @@ import {
   MAX_DEMANDES_EN_ATTENTE,
   couleurProposee,
   demiJournees,
+  horairesDuJour,
   journeeParDefaut,
+  libelleCreneau,
   joursPlanning,
   type DemandePlanning,
   type DemiJournees,
@@ -147,8 +149,8 @@ export async function demanderJours(token: string, demande: DemandePlanning): Pr
       user_id: profil.user_id,
       lot_id,
       date_jour,
-      heure_debut: `${demande.debut}:00`,
-      heure_fin: `${demande.fin}:00`,
+      heure_debut: `${horairesDuJour(demande, date_jour).debut}:00`,
+      heure_fin: `${horairesDuJour(demande, date_jour).fin}:00`,
       demandeur_nom: demande.nom.trim(),
       demandeur_contact: contact,
       message,
@@ -165,8 +167,12 @@ export async function demanderJours(token: string, demande: DemandePlanning): Pr
     return { ok: false, code: 503, error: "La demande n'a pas pu être enregistrée — réessayez dans quelques minutes." };
   }
 
-  const joursTexte = jours.map((j) => libelleJour(j));
-  const plage = `${heureLisible(demande.debut)} – ${heureLisible(demande.fin)}`;
+  // Chaque jour avec son créneau (« le matin ») quand ils diffèrent ;
+  // sinon le créneau commun une seule fois.
+  const creneauxJours = jours.map((j) => libelleCreneau(horairesDuJour(demande, j), pub.creneaux));
+  const memeCreneau = creneauxJours.every((c) => c === creneauxJours[0]);
+  const joursTexte = jours.map((j, i) => (memeCreneau ? libelleJour(j) : `${libelleJour(j)} (${creneauxJours[i]})`));
+  const plage = memeCreneau ? `${creneauxJours[0]} (${heureLisible(demande.debut)} – ${heureLisible(demande.fin)})` : "selon le jour";
   const titre = `${demande.nom.trim()} demande ${jours.length > 1 ? `${jours.length} jours` : "un jour"}`;
   const corps = `${[chantier, joursTexte.join(", ")].filter(Boolean).join(" — ")}, ${plage}.`;
   try {

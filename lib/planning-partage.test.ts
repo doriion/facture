@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { COULEURS_DEMANDE, couleurProposee, demandePlanningSchema, demiJournees, estEmail, journeeParDefaut, joursPlanning, plagesOccupees } from "./planning-partage";
+import { COULEURS_DEMANDE, couleurProposee, demandePlanningSchema, demiJournees, estEmail, horairesDuJour, libelleCreneau, journeeParDefaut, joursPlanning, plagesOccupees } from "./planning-partage";
 
 const occ = (date: string, debut: string | null, fin: string | null, date_end = date) => ({
   date_start: date,
@@ -77,6 +77,26 @@ describe("demandePlanningSchema", () => {
     expect(demandePlanningSchema.safeParse({ ...base, nom: " " }).success).toBe(false);
     expect(demandePlanningSchema.safeParse({ ...base, debut: "17:00", fin: "08:00" }).success).toBe(false);
     expect(demandePlanningSchema.safeParse({ ...base, jours: Array(16).fill("2026-12-23") }).success).toBe(false);
+  });
+  it("horaires propres à un jour : matin ou après-midi, heures dans l'ordre", () => {
+    const avec = { ...base, jours: ["2026-12-23", "2026-12-24"], horaires: { "2026-12-24": { debut: "08:30", fin: "12:00" } } };
+    const parsed = demandePlanningSchema.safeParse(avec);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(horairesDuJour(parsed.data, "2026-12-23")).toEqual({ debut: "08:30", fin: "17:00" });
+      expect(horairesDuJour(parsed.data, "2026-12-24")).toEqual({ debut: "08:30", fin: "12:00" });
+    }
+    expect(demandePlanningSchema.safeParse({ ...avec, horaires: { "2026-12-24": { debut: "14:00", fin: "12:00" } } }).success).toBe(false);
+  });
+});
+
+describe("libelleCreneau", () => {
+  const c = demiJournees();
+  it("nomme la journée, le matin, l'après-midi, sinon les heures", () => {
+    expect(libelleCreneau(c.journee, c)).toBe("toute la journée");
+    expect(libelleCreneau({ debut: `${c.matin!.debut}:00`, fin: `${c.matin!.fin}:00` }, c)).toBe("le matin");
+    expect(libelleCreneau(c.apres_midi!, c)).toBe("l'après-midi");
+    expect(libelleCreneau({ debut: "09:30", fin: "11:00" }, c)).toBe("9 h 30 – 11 h");
   });
 });
 

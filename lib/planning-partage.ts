@@ -11,6 +11,7 @@ import { ajouterJours } from "@/lib/agenda-vues";
 import { estJourOuvre, type Occupation } from "@/lib/creneaux-visite";
 import { getFrenchHolidays } from "@/lib/holidays-fr";
 import { horairesParDefaut, type HorairesVisites } from "@/lib/horaires-visites";
+import { heureLisible } from "@/lib/visite-entretien";
 
 /** Nombre de jours montrés sur le lien public, à partir de demain. */
 export const HORIZON_PLANNING_JOURS = 120;
@@ -164,8 +165,16 @@ export const demandePlanningSchema = z
       .array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date invalide."))
       .min(1, "Choisissez au moins un jour.")
       .max(MAX_JOURS_PAR_DEMANDE, `Choisissez ${MAX_JOURS_PAR_DEMANDE} jours au plus par demande.`),
+    /** Horaires par défaut (toute la journée) des jours sans horaires propres. */
     debut: z.string().regex(HEURE_RE, "Heure de début invalide."),
     fin: z.string().regex(HEURE_RE, "Heure de fin invalide."),
+    /** Horaires propres à certains jours (matin ou après-midi), par date. */
+    horaires: z
+      .record(
+        z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        z.object({ debut: z.string().regex(HEURE_RE, "Heure invalide."), fin: z.string().regex(HEURE_RE, "Heure invalide.") }),
+      )
+      .optional(),
     nom: z.string().trim().min(2, "Indiquez votre nom ou votre société.").max(80),
     contact: z.string().trim().max(120).optional().or(z.literal("")),
     message: z.string().trim().max(500).optional().or(z.literal("")),
@@ -180,5 +189,28 @@ export const demandePlanningSchema = z
     chantier: z.string().trim().max(200, "Décrivez le chantier en 200 caractères au plus.").optional().or(z.literal("")),
     adresse: z.string().trim().max(200, "Adresse trop longue.").optional().or(z.literal("")),
   })
-  .refine((d) => d.debut < d.fin, { message: "L'heure de fin doit suivre l'heure de début." });
+  .refine((d) => d.debut < d.fin && Object.values(d.horaires ?? {}).every((h) => h.debut < h.fin), {
+    message: "L'heure de fin doit suivre l'heure de début.",
+  });
 export type DemandePlanning = z.infer<typeof demandePlanningSchema>;
+
+export type Creneau = "journee" | "matin" | "apres_midi";
+
+/** Horaires (HH:MM) d'un jour demandé : les siens, sinon ceux de la demande. */
+export function horairesDuJour(demande: Pick<DemandePlanning, "debut" | "fin" | "horaires">, date: string): { debut: string; fin: string } {
+  return demande.horaires?.[date] ?? { debut: demande.debut, fin: demande.fin };
+}
+
+/**
+ * Nom d'un créneau d'après les horaires de l'artisan : « toute la
+ * journée », « le matin », « l'après-midi », sinon les heures.
+ */
+export function libelleCreneau(h: { debut: string; fin: string }, creneaux: DemiJournees): string {
+  const debut = h.debut.slice(0, 5);
+  const fin = h.fin.slice(0, 5);
+  const egal = (c: { debut: string; fin: string } | null) => !!c && c.debut.slice(0, 5) === debut && c.fin.slice(0, 5) === fin;
+  if (egal(creneaux.journee)) return "toute la journée";
+  if (egal(creneaux.matin)) return "le matin";
+  if (egal(creneaux.apres_midi)) return "l'après-midi";
+  return `${heureLisible(debut)} – ${heureLisible(fin)}`;
+}
